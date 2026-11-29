@@ -1,0 +1,71 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { z } from 'zod';
+import { prisma } from '@/lib/prisma';
+import { computeTBankToken } from '@/lib/tbank';
+
+const completeSchema = z.object({
+  orderId: z.string().min(3),
+  paymentId: z.string().min(3),
+  outcome: z.enum(['CONFIRMED', 'REJECTED']),
+});
+
+/**
+ * Sandbox-only checkout completion helper.
+ * Disabled automatically when TBANK_MODE=live.
+ * Generates a real T-Bank SHA-256 Token and invokes the internal webhook handler.
+ */
+export async function POST(req: NextRequest) {
+  if (process.env.TBANK_MODE === 'live') {
+    return NextResponse.json({ error: 'Sandbox disabled in live mode' }, { status: 403 });
+  }
+
+  const body = await req.json();
+  const parsed = completeSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json({ error: 'Некорректные параметры sandbox-оплаты' }, { status: 422 });
+  }
+
+  const order = await prisma.order.findUnique({
+    where: { orderNumber: parsed.data.orderId },
+  });
+  if (!order) {
+    return NextResponse.json({ error: 'Заказ не найден' }, { status: 404 });
+  }
+
+  const terminalKey = process.env.TBANK_TERMINAL_KEY ?? 'DemoTerminalKey';
+  const password = process.env.TBANK_PASSWORD ?? 'DemoTerminalPassword';
+
+  const webhookPayload: Record<string, unknown> = {
+    TerminalKey: terminalKey,
+    OrderId: order.orderNumber,
+    Success: parsed.data.outcome === 'CONFIRMED',
+    Status: parsed.data.outcome,
+    PaymentId: parsed.data.paymentId,
+    ErrorCode: parsed.data.outcome === 'CONFIRMED' ? '0' : '100',
+    Amount: order.amountKopecks,
+  };
+  webhookPayload.Token = computeTBankToken(webhookPayload, password);
+
+  // Forward to our own /api/webhooks/tbank handler to exercise the exact production verification path
+  const baseUrl = process.env.APP_URL ?? 'http://localhost:3000';
+  const webhookRes = await fetch(`${baseUrl}/api/webhooks/tbank`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(webhookPayload),
+  });
+
+  if (!webhookRes.ok) {
+    const errText = await webhookRes.text();
+    return NextResponse.json({ error: `Webhook error: ${errText}` }, { status: 500 });
+  }
+
+  return NextResponse.json({
+    ok: true,
+    redirectUrl:
+      order.type === 'DONATION'
+        ? `/charity?thanks=${parsed.data.outcome === 'CONFIRMED' ? '1' : '0'}`
+        : order.gameId
+          ? `/org/${order.gameId}?payment=${parsed.data.outcome === 'CONFIRMED' ? 'ok' : 'failed'}`
+          : '/account',
+  });
+}

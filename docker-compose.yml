@@ -1,0 +1,20 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: dobrosanta
+      POSTGRES_PASSWORD: dobrosanta_dev_password
+      POSTGRES_DB: dobrosanta
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - dobrosanta_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dobrosanta -d dobrosanta"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  dobrosanta_pgdata:

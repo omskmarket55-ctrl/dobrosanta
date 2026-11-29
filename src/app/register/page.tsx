@@ -1,0 +1,327 @@
+'use client';
+
+import React, { useState, Suspense } from 'react';
+import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Gift, CheckCircle2, AlertCircle } from 'lucide-react';
+
+function RegisterForm() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextUrl = searchParams.get('next');
+  const tierSlug = searchParams.get('tier');
+
+  const [form, setForm] = useState({
+    lastName: '',
+    firstName: '',
+    middleName: '',
+    email: '',
+    phone: '+7',
+    password: '',
+    consentPdn: false,
+    consentRules: false,
+    consentAge18: false,
+    consentMarketing: false,
+  });
+
+  const [step, setStep] = useState<'form' | 'otp'>('form');
+  const [otpCode, setOtpCode] = useState('');
+  const [sandboxHint, setSandboxHint] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    try {
+      const res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(form),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? 'Ошибка регистрации');
+        return;
+      }
+      if (data.sandboxOtpCode) {
+        setSandboxHint(data.sandboxOtpCode);
+      }
+      setStep('otp');
+    } catch {
+      setError('Сетевая ошибка. Попробуйте ещё раз.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    try {
+      const res = await fetch('/api/auth/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: otpCode }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? 'Неверный код');
+        return;
+      }
+      const target = nextUrl ?? (tierSlug ? `/account?tier=${encodeURIComponent(tierSlug)}` : '/account');
+      router.push(target);
+      router.refresh();
+    } catch {
+      setError('Ошибка проверки кода');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="section">
+      <div className="container" style={{ maxWidth: 560 }}>
+        <div className="card">
+          <div style={{ textAlign: 'center', marginBottom: 24 }}>
+            <div
+              style={{
+                width: 52,
+                height: 52,
+                borderRadius: 16,
+                background: 'var(--color-frost)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                marginBottom: 12,
+              }}
+            >
+              <Gift size={26} color="#174D3D" />
+            </div>
+            <h1 className="h2-section" style={{ fontSize: '1.85rem' }}>
+              {step === 'form' ? 'Регистрация участника' : 'Подтверждение контактов'}
+            </h1>
+            <p style={{ fontSize: 14, color: 'var(--color-ink-muted)', marginTop: 6 }}>
+              {step === 'form'
+                ? 'Создайте личный кабинет, чтобы загадать новогоднее желание или присоединиться к игре.'
+                : 'Введите 6-значный код для допуска к жеребьёвке.'}
+            </p>
+          </div>
+
+          {error && (
+            <div className="alert alert-error" style={{ marginBottom: 18 }}>
+              <AlertCircle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {step === 'form' ? (
+            <form onSubmit={handleSubmit} style={{ display: 'grid', gap: 16 }}>
+              <div className="grid-2" style={{ gap: 12 }}>
+                <div className="field">
+                  <label htmlFor="reg-lastName">Фамилия *</label>
+                  <input
+                    id="reg-lastName"
+                    className="input"
+                    required
+                    value={form.lastName}
+                    onChange={(e) => setForm({ ...form, lastName: e.target.value })}
+                    placeholder="Снегирёва"
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="reg-firstName">Имя *</label>
+                  <input
+                    id="reg-firstName"
+                    className="input"
+                    required
+                    value={form.firstName}
+                    onChange={(e) => setForm({ ...form, firstName: e.target.value })}
+                    placeholder="Анна"
+                  />
+                </div>
+              </div>
+
+              <div className="field">
+                <label htmlFor="reg-middleName">Отчество (при наличии)</label>
+                <input
+                  id="reg-middleName"
+                  className="input"
+                  value={form.middleName}
+                  onChange={(e) => setForm({ ...form, middleName: e.target.value })}
+                  placeholder="Александровна"
+                />
+              </div>
+
+              <div className="grid-2" style={{ gap: 12 }}>
+                <div className="field">
+                  <label htmlFor="reg-phone">Телефон +7 *</label>
+                  <input
+                    id="reg-phone"
+                    className="input"
+                    required
+                    type="tel"
+                    value={form.phone}
+                    onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                    placeholder="+7 900 123-45-67"
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="reg-email">Email *</label>
+                  <input
+                    id="reg-email"
+                    className="input"
+                    required
+                    type="email"
+                    value={form.email}
+                    onChange={(e) => setForm({ ...form, email: e.target.value })}
+                    placeholder="you@example.ru"
+                  />
+                </div>
+              </div>
+
+              <div className="field">
+                <label htmlFor="reg-password">Пароль (от 8 символов) *</label>
+                <input
+                  id="reg-password"
+                  className="input"
+                  required
+                  minLength={8}
+                  type="password"
+                  value={form.password}
+                  onChange={(e) => setForm({ ...form, password: e.target.value })}
+                  placeholder="Надёжный пароль"
+                />
+              </div>
+
+              <div
+                style={{
+                  display: 'grid',
+                  gap: 10,
+                  padding: 16,
+                  borderRadius: 14,
+                  background: 'var(--color-frost-light)',
+                  fontSize: 13,
+                }}
+              >
+                <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={form.consentPdn}
+                    onChange={(e) => setForm({ ...form, consentPdn: e.target.checked })}
+                    required
+                    style={{ marginTop: 3 }}
+                  />
+                  <span>
+                    Даю согласие на обработку персональных данных согласно{' '}
+                    <Link href="/legal/privacy" style={{ textDecoration: 'underline', color: 'var(--color-pine)' }}>
+                      Политике ПДн
+                    </Link>{' '}
+                    *
+                  </span>
+                </label>
+
+                <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={form.consentRules}
+                    onChange={(e) => setForm({ ...form, consentRules: e.target.checked })}
+                    required
+                    style={{ marginTop: 3 }}
+                  />
+                  <span>
+                    Принимаю{' '}
+                    <Link href="/rules" style={{ textDecoration: 'underline', color: 'var(--color-pine)' }}>
+                      Правила участия и безопасности
+                    </Link>{' '}
+                    *
+                  </span>
+                </label>
+
+                <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={form.consentAge18}
+                    onChange={(e) => setForm({ ...form, consentAge18: e.target.checked })}
+                    required
+                    style={{ marginTop: 3 }}
+                  />
+                  <span>Подтверждаю, что мне исполнилось 18 лет *</span>
+                </label>
+
+                <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', cursor: 'pointer', color: 'var(--color-ink-muted)' }}>
+                  <input
+                    type="checkbox"
+                    checked={form.consentMarketing}
+                    onChange={(e) => setForm({ ...form, consentMarketing: e.target.checked })}
+                    style={{ marginTop: 3 }}
+                  />
+                  <span>Согласен получать праздничные новости и напоминания (необязательно)</span>
+                </label>
+              </div>
+
+              <button type="submit" className="btn btn-primary" disabled={loading}>
+                {loading ? 'Создаём аккаунт...' : 'Зарегистрироваться и продолжить'}
+              </button>
+
+              <p style={{ textAlign: 'center', fontSize: 14, color: 'var(--color-ink-muted)' }}>
+                Уже есть аккаунт?{' '}
+                <Link href="/login" style={{ color: 'var(--color-pine)', fontWeight: 700 }}>
+                  Войти
+                </Link>
+              </p>
+            </form>
+          ) : (
+            <form onSubmit={handleVerifyOtp} style={{ display: 'grid', gap: 16 }}>
+              {sandboxHint && (
+                <div className="alert alert-info">
+                  <CheckCircle2 size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+                  <span>
+                    <strong>Режим разработки (Sandbox OTP):</strong> ваш код подтверждения —{' '}
+                    <strong style={{ letterSpacing: '0.12em' }}>{sandboxHint}</strong>
+                  </span>
+                </div>
+              )}
+
+              <div className="field">
+                <label htmlFor="otp-code">Код подтверждения (6 цифр)</label>
+                <input
+                  id="otp-code"
+                  className="input"
+                  required
+                  maxLength={6}
+                  value={otpCode}
+                  onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
+                  placeholder="000000"
+                  style={{ textAlign: 'center', letterSpacing: '0.25em', fontSize: 20, fontWeight: 700 }}
+                />
+              </div>
+
+              <button type="submit" className="btn btn-primary" disabled={loading}>
+                {loading ? 'Проверяем...' : 'Подтвердить контакты'}
+              </button>
+
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => router.push('/account')}
+              >
+                Подтвердить позже (сохранить черновик)
+              </button>
+            </form>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function RegisterPage() {
+  return (
+    <Suspense fallback={<div className="section container">Загрузка...</div>}>
+      <RegisterForm />
+    </Suspense>
+  );
+}

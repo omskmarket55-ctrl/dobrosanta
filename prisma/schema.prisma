@@ -1,0 +1,734 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// 1. Users, Auth, Roles & Consents
+// ==========================================
+
+enum UserRole {
+  USER
+  ORGANIZER
+  MODERATOR
+  FINANCE
+  SUPERADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  BANNED
+}
+
+model User {
+  id              String     @id @default(uuid())
+  email           String     @unique
+  phone           String     @unique
+  passwordHash    String
+  firstName       String
+  lastName        String
+  middleName      String?
+  role            UserRole   @default(USER)
+  status          UserStatus @default(ACTIVE)
+  emailVerifiedAt DateTime?
+  phoneVerifiedAt DateTime?
+  isAdultConfirmed Boolean   @default(false)
+  isTestAccount   Boolean    @default(false)
+  mfaEnabled      Boolean    @default(false)
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  consents         Consent[]
+  sessions         Session[]
+  otps             OtpVerification[]
+  organizations    Organization[]
+  memberships      GameMembership[]
+  wishes           Wish[]
+  giverAssignments Assignment[]      @relation("GiverAssignments")
+  recipientAssignments Assignment[]  @relation("RecipientAssignments")
+  orders           Order[]
+  donations        Donation[]
+  tickets          Ticket[]          @relation("TicketAuthor")
+  assignedTickets  Ticket[]          @relation("TicketModerator")
+  notifications    Notification[]
+  auditLogs        AuditLog[]
+}
+
+model Consent {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type        String   // PDN_PROCESSING, GAME_RULES, AGE_18_PLUS, MARKETING, CHARITY_PUBLIC_NAME
+  version     String
+  accepted    Boolean
+  acceptedAt  DateTime @default(now())
+  ipHash      String?
+
+  @@index([userId, type])
+}
+
+model Session {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  userAgent String?
+
+  @@index([userId])
+}
+
+model OtpVerification {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  channel    String   // EMAIL | PHONE
+  codeHash   String
+  attempts   Int      @default(0)
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime @default(now())
+
+  @@index([userId, channel])
+}
+
+// ==========================================
+// 2. Seasons, Budget Tiers, Organizations & Games
+// ==========================================
+
+enum SeasonStatus {
+  DRAFT
+  OPEN
+  DRAW_IN_PROGRESS
+  ACTIVE_EXCHANGE
+  CLOSED
+}
+
+model Season {
+  id                  String       @id @default(uuid())
+  code                String       @unique // e.g., "2026-2027"
+  title               String
+  status              SeasonStatus @default(OPEN)
+  registrationEndsAt  DateTime     // UTC (2026-12-18T20:59:59Z = 23:59:59 MSK)
+  drawScheduledAt     DateTime     // UTC (2026-12-18T21:00:00Z = 19.12.2026 00:00 MSK)
+  acceptHoursLimit    Int          @default(24)
+  shipHoursLimit      Int          @default(72)
+  seasonEndsAt        DateTime     // UTC (2027-01-31T20:59:59Z)
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+
+  budgetTiers BudgetTier[]
+  games       Game[]
+}
+
+model BudgetTier {
+  id             String   @id @default(uuid())
+  seasonId       String
+  season         Season   @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  slug           String   // "up-to-500", "500-to-1000", "1000-to-2000"
+  title          String
+  description    String
+  minKopecks     Int      // Exclusive lower bound: 0, 50000, 100000
+  maxKopecks     Int      // Inclusive upper bound: 50000, 100000, 200000
+  sortOrder      Int      @default(0)
+  isActive       Boolean  @default(true)
+
+  wishes         Wish[]
+  pairs          Pair[]
+
+  @@unique([seasonId, slug])
+}
+
+model Organization {
+  id           String   @id @default(uuid())
+  ownerId      String
+  owner        User     @relation(fields: [ownerId], references: [id])
+  name         String
+  inn          String?
+  kpp          String?
+  legalAddress String?
+  docsEmail    String?
+  contactName  String?
+  contactPhone String?
+  logoUrl      String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  games  Game[]
+  orders Order[]
+}
+
+enum GameType {
+  PUBLIC
+  CORPORATE
+}
+
+enum GameStatus {
+  DRAFT
+  AWAITING_PAYMENT
+  OPEN
+  LOCKED
+  DRAWN
+  COMPLETED
+  CANCELLED
+}
+
+enum DeliveryMode {
+  PICKUP_POINT
+  CORPORATE_OFFLINE
+  HYBRID
+}
+
+model Game {
+  id                  String       @id @default(uuid())
+  seasonId            String
+  season              Season       @relation(fields: [seasonId], references: [id])
+  organizationId      String?
+  organization        Organization? @relation(fields: [organizationId], references: [id])
+  type                GameType     @default(PUBLIC)
+  status              GameStatus   @default(OPEN)
+  title               String
+  welcomeText         String?
+  theme               String       @default("pine")
+  deliveryMode        DeliveryMode @default(PICKUP_POINT)
+  allowedTierSlugs    String[]     // Empty or all 3 slugs
+  maxParticipants     Int?         // null = unlimited
+  planCodeSnapshot    String?      // TEAM | BUSINESS | UNLIMITED
+  inviteTokenHash     String?      @unique
+  inviteTokenPreview  String?      // Only stored for organizer display (or raw token for invite link)
+  inviteExpiresAt     DateTime?
+  allowedEmailDomain  String?
+  registrationEndsAt  DateTime
+  drawScheduledAt     DateTime
+  acceptHoursLimit    Int          @default(24)
+  shipHoursLimit      Int          @default(72)
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+
+  memberships GameMembership[]
+  wishes      Wish[]
+  drawRuns    DrawRun[]
+  pairs       Pair[]
+  assignments Assignment[]
+  orders      Order[]
+
+  @@index([type, status])
+  @@index([organizationId])
+}
+
+enum MembershipStatus {
+  ACTIVE
+  REMOVED
+  WAITLISTED
+}
+
+model GameMembership {
+  id           String           @id @default(uuid())
+  gameId       String
+  game         Game             @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  isOrganizer  Boolean          @default(false)
+  isReserve    Boolean          @default(false)
+  status       MembershipStatus @default(ACTIVE)
+  joinedAt     DateTime         @default(now())
+
+  wish         Wish?
+
+  @@unique([gameId, userId])
+  @@index([gameId, status])
+}
+
+// ==========================================
+// 3. Wishes & Pickup Points
+// ==========================================
+
+enum WishStatus {
+  DRAFT
+  PENDING_REVIEW
+  ACTIVE
+  LOCKED
+  MATCHED
+  WAITLISTED
+  COMPLETED
+  CANCELLED
+}
+
+enum MarketplaceProvider {
+  OZON
+  YANDEX_MARKET
+  WILDBERRIES
+  CORPORATE_OFFLINE
+}
+
+model Wish {
+  id             String      @id @default(uuid())
+  gameId         String
+  game           Game        @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  membershipId   String      @unique
+  membership     GameMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  budgetTierId   String
+  budgetTier     BudgetTier  @relation(fields: [budgetTierId], references: [id])
+  title          String
+  description    String
+  interests      String?
+  dislikes       String?
+  productLinks   String[]    // Up to 3 optional URLs
+  photoUrl       String?
+  status         WishStatus  @default(DRAFT)
+  moderationNote String?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  pickupPoint    PickupPoint?
+  assignments    Assignment[]
+
+  @@unique([gameId, userId])
+  @@index([gameId, budgetTierId, status])
+}
+
+model PickupPoint {
+  id             String              @id @default(uuid())
+  wishId         String              @unique
+  wish           Wish                @relation(fields: [wishId], references: [id], onDelete: Cascade)
+  city           String
+  region         String
+  provider       MarketplaceProvider
+  address        String
+  externalId     String?
+  altProvider    MarketplaceProvider?
+  altAddress     String?
+  confirmed      Boolean             @default(true)
+  updatedAt      DateTime            @updatedAt
+}
+
+// ==========================================
+// 4. Draw, Pairs, Assignments & Safe Delivery
+// ==========================================
+
+enum DrawRunStatus {
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+model DrawRun {
+  id               String        @id @default(uuid())
+  gameId           String
+  game             Game          @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  idempotencyKey   String        @unique
+  algorithmVersion String        @default("mutual-pairs-fy-v1")
+  snapshotHash     String
+  status           DrawRunStatus @default(RUNNING)
+  totalEligible    Int           @default(0)
+  pairsCreated     Int           @default(0)
+  waitlistedCount  Int           @default(0)
+  errorMessage     String?
+  startedAt        DateTime      @default(now())
+  completedAt      DateTime?
+
+  pairs            Pair[]
+
+  @@index([gameId])
+}
+
+enum PairStatus {
+  ACTIVE
+  HOLD
+  RELEASED
+  COMPLETED
+  CANCELLED
+}
+
+model Pair {
+  id           String     @id @default(uuid())
+  gameId       String
+  game         Game       @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  drawRunId    String
+  drawRun      DrawRun    @relation(fields: [drawRunId], references: [id], onDelete: Cascade)
+  budgetTierId String
+  budgetTier   BudgetTier @relation(fields: [budgetTierId], references: [id])
+  status       PairStatus @default(ACTIVE)
+  holdReason   String?
+  releasedAt   DateTime?
+  completedAt  DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  assignments  Assignment[]
+  tickets      Ticket[]
+
+  @@index([gameId, status])
+}
+
+enum AssignmentStatus {
+  ASSIGNED
+  ACCEPTED
+  ORDERED
+  SHIPPED
+  ARRIVED
+  READY_VERIFIED
+  RELEASED
+  RECEIVED
+  COMPLETED
+  DECLINED
+  EXPIRED
+  CANCELLED
+}
+
+model Assignment {
+  id               String           @id @default(uuid())
+  gameId           String
+  game             Game             @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  pairId           String
+  pair             Pair             @relation(fields: [pairId], references: [id], onDelete: Cascade)
+  giverId          String
+  giver            User             @relation("GiverAssignments", fields: [giverId], references: [id])
+  recipientId      String
+  recipient        User             @relation("RecipientAssignments", fields: [recipientId], references: [id])
+  wishId           String
+  wish             Wish             @relation(fields: [wishId], references: [id])
+  status           AssignmentStatus @default(ASSIGNED)
+  acceptDeadlineAt DateTime
+  shipDeadlineAt   DateTime
+  acceptedAt       DateTime?
+  shippedAt        DateTime?
+  arrivedAt        DateTime?
+  verifiedAt       DateTime?
+  releasedAt       DateTime?
+  receivedAt       DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  giftOrder        GiftOrder?
+  evidences        Evidence[]
+  pickupSecret     PickupSecret?
+
+  @@index([gameId, giverId])
+  @@index([gameId, recipientId])
+  @@index([pairId])
+}
+
+model GiftOrder {
+  id               String              @id @default(uuid())
+  assignmentId     String              @unique
+  assignment       Assignment          @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  provider         MarketplaceProvider
+  maskedOrderRef   String
+  estimatedArrival DateTime?
+  storageUntil     DateTime?
+  prepaidConfirmed Boolean             @default(true)
+  notes            String?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+}
+
+enum EvidenceVerification {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model Evidence {
+  id             String               @id @default(uuid())
+  assignmentId   String
+  assignment     Assignment           @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  stage          String               // ORDER_PROOF | ARRIVAL_PROOF
+  fileRef        String               // Private storage key (never public URL)
+  mimeType       String
+  description    String?
+  verification   EvidenceVerification @default(PENDING)
+  moderatorNote  String?
+  verifiedById   String?
+  verifiedAt     DateTime?
+  createdAt      DateTime             @default(now())
+
+  @@index([assignmentId])
+}
+
+model PickupSecret {
+  id            String     @id @default(uuid())
+  assignmentId  String     @unique
+  assignment    Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  ciphertext    String     // AES-256-GCM encrypted payload
+  iv            String
+  authTag       String
+  instructions  String?    // Non-secret pickup instructions
+  storageUntil  DateTime
+  version       Int        @default(1)
+  revokedAt     DateTime?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+}
+
+// ==========================================
+// 5. Plans, Orders, T-Bank Payments & Documents
+// ==========================================
+
+model Plan {
+  id              String  @id @default(uuid())
+  code            String  @unique // TEAM, BUSINESS, UNLIMITED
+  name            String
+  priceKopecks    Int
+  maxParticipants Int?    // 30, 50, null
+  description     String
+  isActive        Boolean @default(true)
+}
+
+enum OrderType {
+  CORPORATE_PLAN
+  CORPORATE_UPGRADE
+  DONATION
+}
+
+enum OrderStatus {
+  CREATED
+  AWAITING_TRANSFER
+  PENDING
+  PAID
+  FAILED
+  CANCELLED
+  EXPIRED
+  REFUND_PENDING
+  REFUNDED
+  PARTIAL_REFUND
+}
+
+model Order {
+  id                String        @id @default(uuid())
+  orderNumber       String        @unique
+  type              OrderType
+  status            OrderStatus   @default(CREATED)
+  userId            String?
+  user              User?         @relation(fields: [userId], references: [id])
+  organizationId    String?
+  organization      Organization? @relation(fields: [organizationId], references: [id])
+  gameId            String?
+  game              Game?         @relation(fields: [gameId], references: [id])
+  planCode          String?
+  amountKopecks     Int
+  currency          String        @default("RUB")
+  paymentMethod     String        // TBANK_CARD | BANK_TRANSFER
+  buyerSnapshot     Json?
+  sellerSnapshot    Json?
+  paidAt            DateTime?
+  expiresAt         DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  payments  Payment[]
+  invoices  Invoice[]
+  acts      Act[]
+  donation  Donation?
+
+  @@index([type, status])
+  @@index([organizationId])
+}
+
+model Payment {
+  id              String   @id @default(uuid())
+  orderId         String
+  order           Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  provider        String   @default("TBANK")
+  providerOrderId String
+  paymentId       String?  @unique
+  paymentUrl      String?
+  amountKopecks   Int
+  status          String   // NEW, FORM_SHOWED, CONFIRMED, REJECTED, REFUNDED
+  lastEventId     String?
+  rawPayload      Json?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([orderId])
+}
+
+model BankEntry {
+  id             String   @id @default(uuid())
+  bankTxId       String   @unique
+  payerName      String
+  payerInn       String?
+  amountKopecks  Int
+  purpose        String
+  invoiceNumber  String?
+  matchedOrderId String?
+  status         String   @default("UNMATCHED") // MATCHED | PARTIAL | OVERPAID | UNMATCHED
+  receivedAt     DateTime
+  createdAt      DateTime @default(now())
+}
+
+model DocumentSequence {
+  id          String @id // e.g., "INVOICE:DEFAULT" or "ACT:DEFAULT"
+  prefix      String // "ТС-" or "ТСА-"
+  digits      Int    // 8 or 7
+  currentVal  Int    @default(0)
+}
+
+model Invoice {
+  id             String   @id @default(uuid())
+  number         String   @unique // ТС-00000001
+  orderId        String
+  order          Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  version        Int      @default(1)
+  amountKopecks  Int
+  dueDate        DateTime
+  sellerSnapshot Json
+  buyerSnapshot  Json
+  serviceTitle   String
+  status         String   @default("ISSUED") // ISSUED | PAID | CANCELLED
+  issuedAt       DateTime @default(now())
+
+  @@index([orderId])
+}
+
+model Act {
+  id             String   @id @default(uuid())
+  number         String   @unique // ТСА-0000001
+  orderId        String
+  order          Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  version        Int      @default(1)
+  amountKopecks  Int
+  sellerSnapshot Json
+  buyerSnapshot  Json
+  serviceTitle   String
+  signingStatus  String   @default("DRAFT_UNSIGNED") // DRAFT_UNSIGNED | SIGNED_EDO | SIGNED_PAPER
+  issuedAt       DateTime @default(now())
+
+  @@index([orderId])
+}
+
+// ==========================================
+// 6. Charity (Separate Accounting from Revenue)
+// ==========================================
+
+enum DonationStatus {
+  PENDING
+  CONFIRMED
+  REFUNDED
+  FAILED
+}
+
+model Donation {
+  id              String         @id @default(uuid())
+  orderId         String         @unique
+  order           Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  userId          String?
+  user            User?          @relation(fields: [userId], references: [id])
+  amountKopecks   Int            // Strictly 10000, 20000, 30000, 40000, or 50000
+  feeKopecks      Int            @default(0)
+  feePaidByOp     Boolean        @default(true)
+  displayName     String?        // Optional, only with explicit consent
+  showPublicly    Boolean        @default(false)
+  status          DonationStatus @default(PENDING)
+  confirmedAt     DateTime?
+  refundedAt      DateTime?
+  createdAt       DateTime       @default(now())
+
+  @@index([status])
+}
+
+model Shelter {
+  id          String   @id @default(uuid())
+  name        String
+  city        String
+  description String
+  verified    Boolean  @default(true)
+  contactInfo String?
+  createdAt   DateTime @default(now())
+
+  allocations Allocation[]
+}
+
+model Allocation {
+  id             String   @id @default(uuid())
+  shelterId      String
+  shelter        Shelter  @relation(fields: [shelterId], references: [id])
+  amountKopecks  Int
+  purpose        String
+  status         String   @default("CONFIRMED") // DRAFT | APPROVED | CONFIRMED
+  bankRef        String?
+  reportSummary  String?
+  transferredAt  DateTime?
+  createdAt      DateTime @default(now())
+}
+
+// ==========================================
+// 7. Support, Notifications, Outbox & Audit
+// ==========================================
+
+enum TicketStatus {
+  OPEN
+  IN_REVIEW
+  RESOLVED
+  CLOSED
+}
+
+model Ticket {
+  id          String       @id @default(uuid())
+  authorId    String
+  author      User         @relation("TicketAuthor", fields: [authorId], references: [id])
+  moderatorId String?
+  moderator   User?        @relation("TicketModerator", fields: [moderatorId], references: [id])
+  pairId      String?
+  pair        Pair?        @relation(fields: [pairId], references: [id])
+  category    String       // DELAY, DECLINE, INVALID_CODE, DAMAGE, FRAUD, CORPORATE, OTHER
+  subject     String
+  message     String
+  status      TicketStatus @default(OPEN)
+  resolution  String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([status])
+  @@index([pairId])
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String
+  title     String
+  body      String
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([userId, readAt])
+}
+
+model OutboxEvent {
+  id             String   @id @default(uuid())
+  idempotencyKey String   @unique
+  eventType      String
+  payload        Json
+  status         String   @default("PENDING") // PENDING | SENT | FAILED
+  attempts       Int      @default(0)
+  lastError      String?
+  createdAt      DateTime @default(now())
+  processedAt    DateTime?
+
+  @@index([status])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  actorId   String?
+  actor     User?    @relation(fields: [actorId], references: [id])
+  action    String
+  entity    String
+  entityId  String
+  metadata  Json?
+  createdAt DateTime @default(now())
+
+  @@index([entity, entityId])
+  @@index([createdAt])
+}

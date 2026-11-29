@@ -1,0 +1,381 @@
+'use client';
+
+import React, { useEffect, useState, useCallback } from 'react';
+import { useParams } from 'next/navigation';
+import Link from 'next/link';
+import QRCode from 'qrcode';
+import {
+  Copy,
+  RefreshCw,
+  Download,
+  FileText,
+  Sparkles,
+  Users,
+  CheckCircle2,
+  AlertCircle,
+} from 'lucide-react';
+import {
+  ASSIGNMENT_STATUS_LABELS,
+  WISH_STATUS_LABELS,
+  formatMskDate,
+  formatRubles,
+} from '@/lib/format';
+
+interface OrgGameData {
+  game: {
+    id: string;
+    title: string;
+    welcomeText: string | null;
+    status: string;
+    deliveryMode: string;
+    planCodeSnapshot: string | null;
+    maxParticipants: number | null;
+    inviteTokenPreview: string | null;
+    registrationEndsAt: string;
+    drawScheduledAt: string;
+    organization: { name: string; inn: string | null } | null;
+  };
+  participants: Array<{
+    membershipId: string;
+    userId: string;
+    name: string;
+    email: string;
+    isOrganizer: boolean;
+    wishStatus: string;
+    budgetTier: string | null;
+    exchangeStatus: string | null;
+  }>;
+  orders: Array<{
+    id: string;
+    orderNumber: string;
+    status: string;
+    amountKopecks: number;
+    invoices: Array<{ id: string; number: string; status: string }>;
+    acts: Array<{ id: string; number: string; signingStatus: string }>;
+  }>;
+  drawPreview: {
+    totalEligible: number;
+    totalExpectedPairs: number;
+    totalExpectedWaitlist: number;
+  };
+}
+
+export default function OrgGameDashboardPage() {
+  const params = useParams<{ id: string }>();
+  const gameId = params.id;
+
+  const [data, setData] = useState<OrgGameData | null>(null);
+  const [qrSvg, setQrSvg] = useState<string>('');
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    const res = await fetch(`/api/org/games/${gameId}`);
+    const json = await res.json();
+    if (!res.ok) {
+      setError(json.error ?? 'Нет доступа к кабинету организатора');
+      setLoading(false);
+      return;
+    }
+    setData(json);
+    if (json.game?.inviteTokenPreview && typeof window !== 'undefined') {
+      const inviteUrl = `${window.location.origin}/join/${json.game.inviteTokenPreview}`;
+      const svg = await QRCode.toString(inviteUrl, { type: 'svg', margin: 1, width: 168 });
+      setQrSvg(svg);
+    }
+    setLoading(false);
+  }, [gameId]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const inviteUrl =
+    typeof window !== 'undefined' && data?.game.inviteTokenPreview
+      ? `${window.location.origin}/join/${data.game.inviteTokenPreview}`
+      : '';
+
+  const handleCopyInvite = async () => {
+    if (!inviteUrl) return;
+    await navigator.clipboard.writeText(inviteUrl);
+    setNotice('Ссылка-приглашение скопирована!');
+  };
+
+  const handleRotateInvite = async () => {
+    setNotice(null);
+    const res = await fetch(`/api/org/games/${gameId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'rotate_invite' }),
+    });
+    if (res.ok) {
+      setNotice('Токен приглашения обновлён. Старая ссылка больше не действует.');
+      await loadData();
+    }
+  };
+
+  const handleRunDraw = async () => {
+    setNotice(null);
+    setError(null);
+    const res = await fetch(`/api/org/games/${gameId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'run_draw' }),
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      setError(json.error ?? 'Не удалось запустить жеребьёвку');
+      return;
+    }
+    setNotice(
+      `Жеребьёвка завершена! Сформировано пар: ${json.drawRun.pairsCreated}, в ожидании: ${json.drawRun.waitlistedCount}.`,
+    );
+    await loadData();
+  };
+
+  const handleExportCsv = () => {
+    if (!data) return;
+    const header = ['Участник', 'Email', 'Статус желания', 'Бюджет', 'Статус обмена'];
+    const rows = data.participants.map((p) => [
+      p.name,
+      p.email,
+      WISH_STATUS_LABELS[p.wishStatus] ?? p.wishStatus,
+      p.budgetTier ?? '—',
+      p.exchangeStatus ? ASSIGNMENT_STATUS_LABELS[p.exchangeStatus] ?? p.exchangeStatus : '—',
+    ]);
+    const csv = [header, ...rows].map((r) => r.map((v) => `"${v}"`).join(';')).join('\n');
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `dobrosanta-org-${gameId.slice(0, 8)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  if (loading) {
+    return (
+      <div className="section container">
+        <div className="card">Загрузка кабинета организатора...</div>
+      </div>
+    );
+  }
+
+  if (error && !data) {
+    return (
+      <div className="section container">
+        <div className="alert alert-error">{error}</div>
+      </div>
+    );
+  }
+
+  if (!data) return null;
+
+  return (
+    <div className="section" style={{ paddingTop: 36 }}>
+      <div className="container">
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'flex-start',
+            flexWrap: 'wrap',
+            gap: 16,
+            marginBottom: 24,
+          }}
+        >
+          <div>
+            <span className="eyebrow">{data.game.organization?.name ?? 'Корпоративная игра'}</span>
+            <h1 className="h2-section">{data.game.title}</h1>
+            <p style={{ fontSize: 14, color: 'var(--color-ink-muted)', marginTop: 4 }}>
+              Статус: <strong>{data.game.status}</strong> • Тариф: <strong>{data.game.planCodeSnapshot}</strong> •
+              Участников: <strong>{data.participants.length}</strong>
+              {data.game.maxParticipants ? ` / ${data.game.maxParticipants}` : ' (без лимита)'}
+            </p>
+          </div>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={handleExportCsv}>
+              <Download size={15} /> Выгрузить CSV
+            </button>
+            <Link href={`/account?gameId=${data.game.id}`} className="btn btn-primary btn-sm">
+              Участвовать как игрок
+            </Link>
+          </div>
+        </div>
+
+        {notice && (
+          <div className="alert alert-success" style={{ marginBottom: 18 }}>
+            <CheckCircle2 size={18} />
+            <span>{notice}</span>
+          </div>
+        )}
+        {error && (
+          <div className="alert alert-error" style={{ marginBottom: 18 }}>
+            <AlertCircle size={18} />
+            <span>{error}</span>
+          </div>
+        )}
+
+        {data.game.status === 'AWAITING_PAYMENT' && (
+          <div className="alert alert-warning" style={{ marginBottom: 22 }}>
+            <AlertCircle size={18} />
+            <div>
+              <strong>Ожидает подтверждения оплаты.</strong> После поступления оплаты по счёту или
+              подтверждения платежа Т-Банком игра автоматически перейдёт в статус OPEN и откроется
+              для вступления сотрудников.
+            </div>
+          </div>
+        )}
+
+        <div className="grid-2" style={{ marginBottom: 24 }}>
+          {/* Invite Link & QR */}
+          <div className="card" style={{ display: 'flex', gap: 20, alignItems: 'center', flexWrap: 'wrap' }}>
+            {qrSvg && (
+              <div
+                style={{
+                  padding: 10,
+                  background: '#fff',
+                  borderRadius: 14,
+                  border: '1px solid var(--color-border)',
+                  flexShrink: 0,
+                }}
+                dangerouslySetInnerHTML={{ __html: qrSvg }}
+              />
+            )}
+            <div style={{ flex: 1, minWidth: 220 }}>
+              <h2 className="h3-card" style={{ fontSize: '1.15rem', marginBottom: 6 }}>
+                Приглашение сотрудников
+              </h2>
+              <p style={{ fontSize: 13, color: 'var(--color-ink-muted)', marginBottom: 12 }}>
+                Отправьте закрытую ссылку или QR-код коллегам. Ссылка не является авторизацией.
+              </p>
+              <input className="input" readOnly value={inviteUrl} style={{ fontSize: 13, marginBottom: 10 }} />
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button type="button" className="btn btn-primary btn-sm" onClick={handleCopyInvite}>
+                  <Copy size={14} /> Скопировать
+                </button>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={handleRotateInvite}>
+                  <RefreshCw size={14} /> Ротация токена
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Draw Status & Control */}
+          <div className="card" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 14 }}>
+            <div>
+              <h2 className="h3-card" style={{ fontSize: '1.15rem', marginBottom: 6 }}>
+                Жеребьёвка корпоративной игры
+              </h2>
+              <p style={{ fontSize: 13, color: 'var(--color-ink-muted)' }}>
+                Запланирована: {formatMskDate(data.game.drawScheduledAt)}
+              </p>
+              <div style={{ display: 'flex', gap: 16, marginTop: 14, fontSize: 14 }}>
+                <span>Допущено желаний: <strong>{data.drawPreview.totalEligible}</strong></span>
+                <span>Пар: <strong>{data.drawPreview.totalExpectedPairs}</strong></span>
+                <span>Ожидание: <strong>{data.drawPreview.totalExpectedWaitlist}</strong></span>
+              </div>
+            </div>
+
+            {data.game.status === 'OPEN' && (
+              <button
+                type="button"
+                className="btn btn-cranberry btn-sm"
+                disabled={data.drawPreview.totalEligible < 2}
+                onClick={handleRunDraw}
+              >
+                <Sparkles size={15} />
+                Провести жеребьёвку сейчас
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Participants Table (no addresses, no pickup secrets!) */}
+        <div className="card" style={{ marginBottom: 24 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
+            <Users size={18} color="#174D3D" />
+            <h2 className="h3-card">Участники и прогресс (без кодов выдачи и адресов)</h2>
+          </div>
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Сотрудник</th>
+                  <th>Email</th>
+                  <th>Желание</th>
+                  <th>Диапазон</th>
+                  <th>Этап обмена</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.participants.map((p) => (
+                  <tr key={p.membershipId}>
+                    <td>
+                      <strong>{p.name}</strong> {p.isOrganizer && <span className="badge badge-gold">Организатор</span>}
+                    </td>
+                    <td>{p.email}</td>
+                    <td>{WISH_STATUS_LABELS[p.wishStatus] ?? p.wishStatus}</td>
+                    <td>{p.budgetTier ?? '—'}</td>
+                    <td>{p.exchangeStatus ? ASSIGNMENT_STATUS_LABELS[p.exchangeStatus] ?? p.exchangeStatus : '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Financial Documents (ТС-00000001 / ТСА-0000001) */}
+        <div className="card">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
+            <FileText size={18} color="#174D3D" />
+            <h2 className="h3-card">Финансовые документы</h2>
+          </div>
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>Заказ</th>
+                  <th>Сумма</th>
+                  <th>Статус</th>
+                  <th>Счёт / Акт</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.orders.map((ord) => (
+                  <tr key={ord.id}>
+                    <td><strong>{ord.orderNumber}</strong></td>
+                    <td>{formatRubles(ord.amountKopecks)}</td>
+                    <td>{ord.status}</td>
+                    <td style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      {ord.invoices.map((inv) => (
+                        <Link
+                          key={inv.id}
+                          href={`/documents/${inv.id}?type=invoice`}
+                          className="btn btn-secondary btn-sm"
+                        >
+                          Счёт {inv.number}
+                        </Link>
+                      ))}
+                      {ord.acts.map((act) => (
+                        <Link
+                          key={act.id}
+                          href={`/documents/${act.id}?type=act`}
+                          className="btn btn-primary btn-sm"
+                        >
+                          Акт {act.number}
+                        </Link>
+                      ))}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
