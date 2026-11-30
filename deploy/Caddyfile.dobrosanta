@@ -1,0 +1,10 @@
+# Isolated Caddy snippet for dobrosanta.ru (automatic HTTPS)
+# Include in /etc/caddy/Caddyfile: import /opt/dobrosanta/deploy/Caddyfile.dobrosanta
+
+dobrosanta.ru {
+    reverse_proxy 127.0.0.1:3100
+}
+
+www.dobrosanta.ru {
+    redir https://dobrosanta.ru{uri} permanent
+}
