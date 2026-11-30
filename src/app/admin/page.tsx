@@ -502,7 +502,17 @@ export default function AdminPage() {
                 >
                   Beget
                 </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setSmtp({ ...smtp, host: 'smtp.spaceweb.ru', port: 465, secure: true })}
+                >
+                  SpaceWeb
+                </button>
               </div>
+              <p style={{ fontSize: 12, color: 'var(--color-ink-subtle)', marginTop: -8, marginBottom: 14 }}>
+                Для SpaceWeb: <code>smtp.spaceweb.ru</code>, порт <code>465</code> (SSL) или <code>2525</code> (без SSL).
+              </p>
 
               <form
                 onSubmit={async (e) => {
