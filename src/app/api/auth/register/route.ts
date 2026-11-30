@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { hashPassword, sha256 } from '@/lib/crypto';
 import { createSession, normalizeEmail, normalizeRussianPhone } from '@/lib/auth';
+import { sendMail } from '@/lib/mailer';
 
 const registerSchema = z.object({
   firstName: z.string().trim().min(2, 'Введите имя (минимум 2 символа)').max(80),
@@ -112,6 +113,12 @@ export async function POST(req: NextRequest) {
     });
 
     await createSession(user.id, req.headers.get('user-agent') ?? undefined);
+
+    await sendMail({
+      to: user.email,
+      subject: 'ДоброСанта — код подтверждения регистрации',
+      text: `Здравствуйте, ${user.firstName}!\n\nВаш код подтверждения в ДоброСанте: ${otpCode}\nКод действителен 15 минут.`,
+    });
 
     return NextResponse.json(
       {

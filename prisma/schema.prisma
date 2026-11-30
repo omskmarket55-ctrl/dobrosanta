@@ -732,3 +732,19 @@ model AuditLog {
   @@index([entity, entityId])
   @@index([createdAt])
 }
+
+model EmailSettings {
+  id                String   @id @default("smtp")
+  host              String   @default("smtp.yandex.ru")
+  port              Int      @default(465)
+  secure            Boolean  @default(true)
+  username          String   @default("")
+  passwordCipher    String?
+  passwordIv        String?
+  passwordAuthTag   String?
+  fromName          String   @default("ДоброСанта")
+  fromEmail         String   @default("noreply@dobrosanta.ru")
+  enabled           Boolean  @default(false)
+  updatedAt         DateTime @updatedAt
+}
+

@@ -10,6 +10,8 @@ import {
   FileText,
   Scale,
   History,
+  Mail,
+  Send,
 } from 'lucide-react';
 import { formatMskDate, formatRubles } from '@/lib/format';
 
@@ -92,8 +94,21 @@ export default function AdminPage() {
   const [data, setData] = useState<AdminData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [tab, setTab] = useState<'draw' | 'moderation' | 'finance' | 'tickets' | 'audit'>('draw');
+  const [tab, setTab] = useState<'draw' | 'moderation' | 'finance' | 'tickets' | 'email' | 'audit'>('draw');
   const [busy, setBusy] = useState(false);
+
+  const [smtp, setSmtp] = useState({
+    host: 'smtp.yandex.ru',
+    port: 465,
+    secure: true,
+    username: '',
+    password: '',
+    fromName: 'ДоброСанта',
+    fromEmail: 'noreply@dobrosanta.ru',
+    enabled: false,
+    hasPassword: false,
+  });
+  const [testEmailTo, setTestEmailTo] = useState('');
 
   const loadOverview = useCallback(async () => {
     const res = await fetch('/api/admin/overview');
@@ -103,6 +118,14 @@ export default function AdminPage() {
       return;
     }
     setData(json);
+
+    const smtpRes = await fetch('/api/admin/email-settings');
+    if (smtpRes.ok) {
+      const smtpJson = await smtpRes.json();
+      if (smtpJson.settings) {
+        setSmtp((prev) => ({ ...prev, ...smtpJson.settings, password: '' }));
+      }
+    }
   }, []);
 
   useEffect(() => {
@@ -284,6 +307,9 @@ export default function AdminPage() {
           <button type="button" className={`tab-btn ${tab === 'tickets' ? 'tab-btn-active' : ''}`} onClick={() => setTab('tickets')}>
             <Scale size={14} style={{ marginRight: 6 }} /> Споры ({data.openTickets.length})
           </button>
+          <button type="button" className={`tab-btn ${tab === 'email' ? 'tab-btn-active' : ''}`} onClick={() => setTab('email')}>
+            <Mail size={14} style={{ marginRight: 6 }} /> Почта (SMTP)
+          </button>
           <button type="button" className={`tab-btn ${tab === 'audit' ? 'tab-btn-active' : ''}`} onClick={() => setTab('audit')}>
             <History size={14} style={{ marginRight: 6 }} /> Аудит
           </button>
@@ -443,6 +469,205 @@ export default function AdminPage() {
                 </div>
               ))
             )}
+          </div>
+        )}
+
+        {tab === 'email' && (
+          <div className="grid-2" style={{ alignItems: 'start' }}>
+            <div className="card">
+              <h2 className="h3-card" style={{ marginBottom: 8 }}>Настройки почтового ящика (SMTP)</h2>
+              <p style={{ fontSize: 13, color: 'var(--color-ink-muted)', marginBottom: 16 }}>
+                Пароль шифруется AES-256-GCM и хранится в базе данных в зашифрованном виде.
+              </p>
+
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setSmtp({ ...smtp, host: 'smtp.yandex.ru', port: 465, secure: true })}
+                >
+                  Яндекс 360 / Почта
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setSmtp({ ...smtp, host: 'smtp.mail.ru', port: 465, secure: true })}
+                >
+                  Mail.ru
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setSmtp({ ...smtp, host: 'smtp.beget.com', port: 465, secure: true })}
+                >
+                  Beget
+                </button>
+              </div>
+
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setBusy(true);
+                  setNotice(null);
+                  setError(null);
+                  const res = await fetch('/api/admin/email-settings', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(smtp),
+                  });
+                  const json = await res.json();
+                  if (!res.ok) {
+                    setError(json.error ?? 'Ошибка сохранения SMTP');
+                  } else {
+                    setSmtp((prev) => ({ ...prev, ...json.settings, password: '' }));
+                    setNotice('Настройки почтового ящика сохранены!');
+                  }
+                  setBusy(false);
+                }}
+                style={{ display: 'grid', gap: 14 }}
+              >
+                <div className="grid-2" style={{ gap: 12 }}>
+                  <div className="field">
+                    <label htmlFor="smtp-host">SMTP-сервер *</label>
+                    <input
+                      id="smtp-host"
+                      className="input"
+                      required
+                      value={smtp.host}
+                      onChange={(e) => setSmtp({ ...smtp, host: e.target.value })}
+                      placeholder="smtp.yandex.ru"
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="smtp-port">Порт *</label>
+                    <input
+                      id="smtp-port"
+                      className="input"
+                      type="number"
+                      required
+                      value={smtp.port}
+                      onChange={(e) => setSmtp({ ...smtp, port: Number(e.target.value) })}
+                    />
+                  </div>
+                </div>
+
+                <div className="field">
+                  <label htmlFor="smtp-user">Логин ящика (email) *</label>
+                  <input
+                    id="smtp-user"
+                    className="input"
+                    required
+                    value={smtp.username}
+                    onChange={(e) => setSmtp({ ...smtp, username: e.target.value })}
+                    placeholder="noreply@dobrosanta.ru"
+                  />
+                </div>
+
+                <div className="field">
+                  <label htmlFor="smtp-pass">
+                    Пароль или пароль приложения {smtp.hasPassword ? '(уже задан — оставьте пустым, чтобы не менять)' : '*'}
+                  </label>
+                  <input
+                    id="smtp-pass"
+                    className="input"
+                    type="password"
+                    required={!smtp.hasPassword}
+                    value={smtp.password}
+                    onChange={(e) => setSmtp({ ...smtp, password: e.target.value })}
+                    placeholder={smtp.hasPassword ? '••••••••••••' : 'Введите пароль от ящика'}
+                  />
+                </div>
+
+                <div className="grid-2" style={{ gap: 12 }}>
+                  <div className="field">
+                    <label htmlFor="smtp-from-name">Имя отправителя</label>
+                    <input
+                      id="smtp-from-name"
+                      className="input"
+                      value={smtp.fromName}
+                      onChange={(e) => setSmtp({ ...smtp, fromName: e.target.value })}
+                    />
+                  </div>
+                  <div className="field">
+                    <label htmlFor="smtp-from-email">Email отправителя *</label>
+                    <input
+                      id="smtp-from-email"
+                      className="input"
+                      type="email"
+                      required
+                      value={smtp.fromEmail}
+                      onChange={(e) => setSmtp({ ...smtp, fromEmail: e.target.value })}
+                    />
+                  </div>
+                </div>
+
+                <label style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 14, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={smtp.secure}
+                    onChange={(e) => setSmtp({ ...smtp, secure: e.target.checked })}
+                  />
+                  <span>Использовать SSL/TLS (рекомендуется для порта 465)</span>
+                </label>
+
+                <label style={{ display: 'flex', gap: 10, alignItems: 'center', fontSize: 14, cursor: 'pointer' }}>
+                  <input
+                    type="checkbox"
+                    checked={smtp.enabled}
+                    onChange={(e) => setSmtp({ ...smtp, enabled: e.target.checked })}
+                  />
+                  <span><strong>Включить реальную отправку писем</strong></span>
+                </label>
+
+                <button type="submit" className="btn btn-primary" disabled={busy}>
+                  Сохранить настройки почты
+                </button>
+              </form>
+            </div>
+
+            <div className="card">
+              <h2 className="h3-card" style={{ marginBottom: 8 }}>Проверка отправки</h2>
+              <p style={{ fontSize: 14, color: 'var(--color-ink-muted)', marginBottom: 16 }}>
+                После сохранения настроек отправьте тестовое письмо, чтобы убедиться, что логин,
+                пароль и порт приняты почтовым сервером.
+              </p>
+              <div className="field" style={{ marginBottom: 14 }}>
+                <label htmlFor="smtp-test-to">Куда отправить тестовое письмо</label>
+                <input
+                  id="smtp-test-to"
+                  className="input"
+                  type="email"
+                  value={testEmailTo}
+                  onChange={(e) => setTestEmailTo(e.target.value)}
+                  placeholder="your-email@yandex.ru"
+                />
+              </div>
+              <button
+                type="button"
+                className="btn btn-cranberry"
+                disabled={busy || !testEmailTo}
+                onClick={async () => {
+                  setBusy(true);
+                  setNotice(null);
+                  setError(null);
+                  const res = await fetch('/api/admin/email-settings', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ to: testEmailTo }),
+                  });
+                  const json = await res.json();
+                  if (!res.ok) {
+                    setError(json.error ?? 'Не удалось отправить тестовое письмо');
+                  } else {
+                    setNotice(`Тестовое письмо успешно отправлено на ${testEmailTo}!`);
+                  }
+                  setBusy(false);
+                }}
+              >
+                <Send size={16} />
+                Отправить тестовое письмо
+              </button>
+            </div>
           </div>
         )}
 

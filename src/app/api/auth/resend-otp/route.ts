@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { AuthError, requireUser } from '@/lib/auth';
 import { sha256 } from '@/lib/crypto';
+import { sendMail } from '@/lib/mailer';
 
 export async function POST() {
   try {
@@ -34,6 +35,12 @@ export async function POST() {
         codeHash: sha256(otpCode),
         expiresAt: new Date(Date.now() + 15 * 60 * 1000),
       },
+    });
+
+    await sendMail({
+      to: user.email,
+      subject: 'ДоброСанта — новый код подтверждения',
+      text: `Ваш новый код подтверждения в ДоброСанте: ${otpCode}\nКод действителен 15 минут.`,
     });
 
     return NextResponse.json({
