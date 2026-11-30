@@ -1,0 +1,28 @@
+name: Deploy to Production
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    # Runs only when SERVER_HOST and SERVER_SSH_KEY (or SERVER_PASSWORD) secrets are configured
+    if: ${{ vars.AUTO_DEPLOY_ENABLED == 'true' }}
+    steps:
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          password: ${{ secrets.SERVER_PASSWORD }}
+          script: |
+            mkdir -p ~/apps
+            if [ ! -d ~/apps/dobrosanta/.git ]; then
+              git clone https://github.com/omskmarket55-ctrl/dobrosanta.git ~/apps/dobrosanta
+            fi
+            cd ~/apps/dobrosanta
+            git pull origin main
+            ./deploy/deploy.sh
