@@ -125,8 +125,10 @@ export async function POST(req: NextRequest) {
           emailVerifiedAt: user.emailVerifiedAt,
           phoneVerifiedAt: user.phoneVerifiedAt,
         },
-        // Exposed only in non-production sandbox for testing OTP flow
-        ...(process.env.NODE_ENV !== 'production' ? { sandboxOtpCode: otpCode } : {}),
+        // Exposed only when DEMO_AUTH_ENABLED=true or non-production for testing OTP flow
+        ...(process.env.DEMO_AUTH_ENABLED === 'true' || process.env.NODE_ENV !== 'production'
+          ? { sandboxOtpCode: otpCode }
+          : {}),
       },
       { status: 201 },
     );

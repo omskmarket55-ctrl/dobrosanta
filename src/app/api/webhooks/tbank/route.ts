@@ -92,6 +92,21 @@ export async function POST(req: NextRequest) {
             where: { orderId: order.id },
             data: { status: 'PAID' },
           });
+        } else if (order.type === 'CORPORATE_UPGRADE' && order.gameId && order.planCode) {
+          const upgradedPlan = await tx.plan.findUnique({ where: { code: order.planCode } });
+          if (upgradedPlan) {
+            await tx.game.update({
+              where: { id: order.gameId },
+              data: {
+                planCodeSnapshot: upgradedPlan.code,
+                maxParticipants: upgradedPlan.maxParticipants,
+              },
+            });
+          }
+          await tx.invoice.updateMany({
+            where: { orderId: order.id },
+            data: { status: 'PAID' },
+          });
         } else if (order.type === 'DONATION') {
           await tx.donation.updateMany({
             where: { orderId: order.id },

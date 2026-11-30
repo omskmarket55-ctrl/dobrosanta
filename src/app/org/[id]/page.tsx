@@ -202,6 +202,28 @@ export default function OrgGameDashboardPage() {
             <Link href={`/account?gameId=${data.game.id}`} className="btn btn-primary btn-sm">
               Участвовать как игрок
             </Link>
+            {data.game.status === 'OPEN' && data.game.planCodeSnapshot !== 'UNLIMITED' && (
+              <button
+                type="button"
+                className="btn btn-cranberry btn-sm"
+                onClick={async () => {
+                  const nextPlan = data.game.planCodeSnapshot === 'TEAM' ? 'BUSINESS' : 'UNLIMITED';
+                  const res = await fetch(`/api/org/games/${data.game.id}/upgrade`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ targetPlanCode: nextPlan, paymentMethod: 'TBANK_CARD' }),
+                  });
+                  const j = await res.json();
+                  if (j.paymentUrl) {
+                    window.location.href = j.paymentUrl;
+                  } else {
+                    setError(j.error ?? 'Ошибка повышения тарифа');
+                  }
+                }}
+              >
+                Повысить тариф ({data.game.planCodeSnapshot === 'TEAM' ? 'до 50' : 'Безлимит'})
+              </button>
+            )}
           </div>
         </div>
 

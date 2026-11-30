@@ -156,6 +156,10 @@ function AccountContent() {
   const [boxOpened, setBoxOpened] = useState(false);
   const [celebrate, setCelebrate] = useState(false);
 
+  // Inline OTP verification state
+  const [otpInput, setOtpInput] = useState('');
+  const [otpSandboxHint, setOtpSandboxHint] = useState<string | null>(null);
+
   // Pickup Secret modal/reveal
   const [pickupReveal, setPickupReveal] = useState<{
     pickupCode: string;
@@ -417,11 +421,64 @@ function AccountContent() {
         </div>
 
         {!isVerified && (
-          <div className="alert alert-warning" style={{ marginBottom: 20 }}>
-            <AlertCircle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
-            <div>
-              <strong>Контакты не подтверждены.</strong> Вы можете сохранить черновик желания, но
-              для допуска к жеребьёвке необходимо подтвердить email и телефон +7.
+          <div className="alert alert-warning" style={{ marginBottom: 20, flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+              <AlertCircle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+              <div>
+                <strong>Контакты не подтверждены.</strong> Вы можете сохранить черновик желания, но
+                для допуска к жеребьёвке необходимо подтвердить email и телефон +7.
+              </div>
+            </div>
+            {otpSandboxHint && (
+              <div style={{ fontSize: 13 }}>
+                Sandbox код: <strong>{otpSandboxHint}</strong>
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <input
+                className="input"
+                style={{ width: 140, minHeight: 38, padding: '6px 12px' }}
+                placeholder="Код 6 цифр"
+                maxLength={6}
+                value={otpInput}
+                onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, ''))}
+              />
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={async () => {
+                  const res = await fetch('/api/auth/verify', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ code: otpInput }),
+                  });
+                  const d = await res.json();
+                  if (!res.ok) {
+                    setMessage({ type: 'error', text: d.error ?? 'Неверный код' });
+                    return;
+                  }
+                  setMessage({ type: 'success', text: 'Контакты подтверждены!' });
+                  await loadMe();
+                }}
+              >
+                Подтвердить
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={async () => {
+                  const res = await fetch('/api/auth/resend-otp', { method: 'POST' });
+                  const d = await res.json();
+                  if (!res.ok) {
+                    setMessage({ type: 'error', text: d.error ?? 'Ошибка отправки кода' });
+                    return;
+                  }
+                  if (d.sandboxOtpCode) setOtpSandboxHint(d.sandboxOtpCode);
+                  setMessage({ type: 'success', text: 'Новый код подтверждения отправлен!' });
+                }}
+              >
+                Отправить код повторно
+              </button>
             </div>
           </div>
         )}

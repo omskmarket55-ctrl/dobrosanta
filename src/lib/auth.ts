@@ -39,7 +39,7 @@ export async function createSession(userId: string, userAgent?: string): Promise
   cookieStore.set(SESSION_COOKIE_NAME, rawToken, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
+    secure: process.env.NODE_ENV === 'production' && (process.env.APP_URL?.startsWith('https://') ?? false),
     path: '/',
     expires: expiresAt,
   });
