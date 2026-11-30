@@ -1,15 +1,53 @@
 #!/usr/bin/env bash
-# Safe, isolated deployment script for DobroSanta on a shared server.
-# Does not touch other containers, databases, firewall, or SSH.
+# Zero-touch, isolated deployment script for DobroSanta on a shared server.
+# Auto-generates .env.production secrets, picks a free localhost port,
+# starts isolated Docker containers, syncs Prisma schema, and seeds initial data.
 set -euo pipefail
 
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$APP_DIR"
 
+# 1. Auto-create .env.production with strong cryptographic secrets if missing
 if [ ! -f ".env.production" ]; then
-  echo "ERROR: .env.production not found in $APP_DIR"
-  echo "Run: cp .env.example .env.production && nano .env.production"
-  exit 1
+  echo "=== Creating .env.production with auto-generated secrets ==="
+  gen_hex() {
+    if command -v openssl >/dev/null 2>&1; then
+      openssl rand -hex "$1"
+    else
+      head -c "$1" /dev/urandom | od -An -tx1 | tr -d ' \n'
+    fi
+  }
+
+  PG_PASS="$(gen_hex 16)"
+  SESS_SEC="$(gen_hex 32)"
+  PICKUP_KEY="$(gen_hex 32)"
+
+  # Pick first free port starting from 3100
+  FREE_PORT=3100
+  while ss -tln 2>/dev/null | grep -q ":${FREE_PORT} "; do
+    FREE_PORT=$((FREE_PORT + 1))
+  done
+
+  cat > .env.production <<EOF
+APP_URL=https://dobrosanta.ru
+NODE_ENV=production
+DOBROSANTA_PORT=${FREE_PORT}
+POSTGRES_USER=dobrosanta
+POSTGRES_PASSWORD=${PG_PASS}
+POSTGRES_DB=dobrosanta
+DATABASE_URL=postgresql://dobrosanta:${PG_PASS}@db:5432/dobrosanta?schema=public
+SESSION_SECRET=${SESS_SEC}
+PICKUP_SECRET_ENCRYPTION_KEY=${PICKUP_KEY}
+TBANK_MODE=sandbox
+TBANK_TERMINAL_KEY=DemoTerminalKey
+TBANK_PASSWORD=DemoTerminalPassword
+TBANK_API_URL=https://rest-api-test.tinkoff.ru/v2
+CHARITY_PAYMENTS_ENABLED=false
+DEMO_AUTH_ENABLED=false
+WILDBERRIES_DELEGATION_ENABLED=false
+EOF
+  chmod 600 .env.production
+  echo "Created .env.production (port 127.0.0.1:${FREE_PORT})"
 fi
 
 set -a
@@ -19,30 +57,21 @@ set +a
 
 PORT="${DOBROSANTA_PORT:-3100}"
 
-# Check if port is already occupied by a NON-dobrosanta process
-if ss -tln 2>/dev/null | grep -q ":${PORT} "; then
-  if ! docker ps --format '{{.Names}}' | grep -q '^dobrosanta-web$'; then
-    echo "ERROR: Port 127.0.0.1:${PORT} is already in use by another project!"
-    echo "Set a free port in .env.production, e.g. DOBROSANTA_PORT=3105"
-    exit 1
-  fi
-fi
-
 echo "=== 1. Starting PostgreSQL container ==="
 docker compose -f compose.production.yml --env-file .env.production up -d db
 
 echo "=== 2. Building & starting DobroSanta web container on 127.0.0.1:${PORT} ==="
 docker compose -f compose.production.yml --env-file .env.production up -d --build web
 
-echo "=== 3. Syncing Prisma schema inside temporary isolated node container ==="
+echo "=== 3. Syncing Prisma schema & seeding initial data ==="
 docker run --rm \
   --network dobrosanta_default \
   --env-file .env.production \
   -v "$APP_DIR:/app" \
   -w /app \
   node:22-alpine \
-  sh -c "npx --yes prisma@6.19.3 db push --skip-generate"
+  sh -c "npx --yes prisma@6.19.3 db push --skip-generate && npx --yes tsx@4.19.3 prisma/seed.ts"
 
 echo "=== 4. Health check ==="
 sleep 2
-curl -fsS "http://127.0.0.1:${PORT}/api/public/stats" >/dev/null && echo "OK: DobroSanta is responding on 127.0.0.1:${PORT}"
+curl -fsS "http://127.0.0.1:${PORT}/api/public/stats" >/dev/null && echo "OK: DobroSanta running on 127.0.0.1:${PORT}"
