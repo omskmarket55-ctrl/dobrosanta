@@ -9,7 +9,7 @@ import { initTBankPayment } from '@/lib/tbank';
 
 const createCorpSchema = z.object({
   planCode: z.enum(['TEAM', 'BUSINESS', 'UNLIMITED']),
-  paymentMethod: z.enum(['TBANK_CARD', 'BANK_TRANSFER']),
+  paymentMethod: z.enum(['TBANK_CARD', 'BANK_TRANSFER']).optional(),
   organizationName: z.string().trim().min(2, 'Укажите название компании').max(160),
   inn: z.string().trim().min(10, 'ИНН должен содержать 10 или 12 цифр').max(12),
   kpp: z.string().trim().max(9).optional().default(''),
@@ -139,6 +139,9 @@ export async function POST(req: NextRequest) {
         });
       }
 
+      // Registration is complete before the organizer chooses how to pay.
+      if (!data.paymentMethod) return { org, game, order: null };
+
       const order = await tx.order.create({
         data: {
           orderNumber,
@@ -164,6 +167,10 @@ export async function POST(req: NextRequest) {
 
       return { org, game, order };
     });
+
+    if (!created.order) {
+      return NextResponse.json({ organization: created.org, game: created.game }, { status: 201 });
+    }
 
     if (data.paymentMethod === 'BANK_TRANSFER') {
       const invoice = await issueInvoiceForOrder(created.order.id);

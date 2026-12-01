@@ -88,6 +88,7 @@ export async function allocateDocumentNumber(
 export async function issueInvoiceForOrder(orderId: string) {
   const seller = await getLiveSellerRequisites();
   return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
     const existing = await tx.invoice.findFirst({
       where: { orderId, status: { not: 'CANCELLED' } },
       orderBy: { version: 'desc' },

@@ -3,12 +3,13 @@
 import React, { useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { localReturnPath } from '@/lib/return-path';
 import { LogIn, AlertCircle } from 'lucide-react';
 
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextUrl = searchParams.get('next') ?? '/account';
+  const nextUrl = localReturnPath(searchParams.get('next'));
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -105,7 +106,7 @@ function LoginForm() {
 
           <p style={{ textAlign: 'center', fontSize: 14, color: 'var(--color-ink-muted)', marginTop: 18 }}>
             Ещё нет аккаунта?{' '}
-            <Link href="/register" style={{ color: 'var(--color-pine)', fontWeight: 700 }}>
+            <Link href={`/register?next=${encodeURIComponent(nextUrl)}`} style={{ color: 'var(--color-pine)', fontWeight: 700 }}>
               Зарегистрироваться
             </Link>
           </p>

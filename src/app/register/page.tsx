@@ -3,12 +3,14 @@
 import React, { useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { localReturnPath } from '@/lib/return-path';
 import { Gift, CheckCircle2, AlertCircle } from 'lucide-react';
 
 function RegisterForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const nextUrl = searchParams.get('next');
+  const nextUrl = localReturnPath(searchParams.get('next'), '');
+  const isCorporate = nextUrl.startsWith('/corporate/new');
   const tierSlug = searchParams.get('tier');
 
   const [form, setForm] = useState({
@@ -71,7 +73,7 @@ function RegisterForm() {
         setError(data.error ?? 'Неверный код');
         return;
       }
-      const target = nextUrl ?? (tierSlug ? `/account?tier=${encodeURIComponent(tierSlug)}` : '/account');
+      const target = nextUrl || (tierSlug ? `/account?tier=${encodeURIComponent(tierSlug)}` : '/account');
       router.push(target);
       router.refresh();
     } catch {
@@ -101,11 +103,11 @@ function RegisterForm() {
               <Gift size={26} color="#174D3D" />
             </div>
             <h1 className="h2-section" style={{ fontSize: '1.85rem' }}>
-              {step === 'form' ? 'Регистрация участника' : 'Подтверждение контактов'}
+              {step === 'form' ? (isCorporate ? 'Регистрация организатора компании' : 'Регистрация участника') : 'Подтверждение контактов'}
             </h1>
             <p style={{ fontSize: 14, color: 'var(--color-ink-muted)', marginTop: 6 }}>
               {step === 'form'
-                ? 'Создайте личный кабинет, чтобы загадать новогоднее желание или присоединиться к игре.'
+                ? (isCorporate ? 'Создайте аккаунт организатора. Затем сохраните компанию и выставьте счёт в личном кабинете.' : 'Создайте личный кабинет, чтобы загадать новогоднее желание или присоединиться к игре.')
                 : 'Введите 6-значный код для допуска к жеребьёвке.'}
             </p>
           </div>
@@ -272,7 +274,7 @@ function RegisterForm() {
 
               <p style={{ textAlign: 'center', fontSize: 14, color: 'var(--color-ink-muted)' }}>
                 Уже есть аккаунт?{' '}
-                <Link href="/login" style={{ color: 'var(--color-pine)', fontWeight: 700 }}>
+                <Link href={`/login?next=${encodeURIComponent(nextUrl || '/account')}`} style={{ color: 'var(--color-pine)', fontWeight: 700 }}>
                   Войти
                 </Link>
               </p>
@@ -310,7 +312,7 @@ function RegisterForm() {
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
-                onClick={() => router.push('/account')}
+                onClick={() => router.push(nextUrl || '/account')}
               >
                 Подтвердить позже (сохранить черновик)
               </button>

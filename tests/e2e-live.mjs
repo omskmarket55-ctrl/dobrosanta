@@ -223,6 +223,47 @@ async function run() {
   assert.ok(adminOv.data.metrics.charityCollectedKopecks >= 200000);
   console.log('✓ T11 Admin overview & separated accounting passed');
 
+  // Registration is independent of payment; billing happens in the company dashboard.
+  const deferred = await orgJar.req('/api/org/games', {
+    method: 'POST',
+    json: {
+      planCode: 'TEAM', organizationName: `ООО «Без оплаты ${suffix}»`,
+      inn: '7701234567', kpp: '770101001', legalAddress: 'г. Москва, ул. Тестовая, д. 10',
+      docsEmail: 'docs@test.local', contactName: 'Дмитрий Соколов',
+      gameTitle: `Регистрация без оплаты ${suffix}`, deliveryMode: 'HYBRID',
+    },
+  });
+  assert.equal(deferred.status, 201);
+  assert.equal(deferred.data.game.status, 'AWAITING_PAYMENT');
+  assert.equal(deferred.data.order, undefined);
+  const deferredId = deferred.data.game.id;
+  const beforeBilling = await orgJar.req(`/api/org/games/${deferredId}`);
+  assert.equal(beforeBilling.data.orders.length, 0);
+  const companies = await orgJar.req('/api/me');
+  assert.ok(companies.data.organizations.some(org => org.games.some(game => game.id === deferredId)));
+  const invoicePath = `/api/org/games/${deferredId}/invoice`;
+  assert.equal((await new CookieJar().req(invoicePath, { method: 'POST' })).status, 401);
+  assert.equal((await userJar.req(invoicePath, { method: 'POST' })).status, 403);
+  const invoices = await Promise.all([
+    orgJar.req(invoicePath, { method: 'POST' }), orgJar.req(invoicePath, { method: 'POST' }),
+  ]);
+  for (const invoice of invoices) {
+    assert.equal(invoice.status, 200);
+    assert.ok(invoice.data.invoice.number.startsWith('ТС-'));
+    assert.equal(invoice.data.order.amountKopecks, 79900);
+  }
+  assert.equal(invoices[0].data.order.id, invoices[1].data.order.id);
+  assert.equal(invoices[0].data.invoice.id, invoices[1].data.invoice.id);
+  const afterBilling = await orgJar.req(`/api/org/games/${deferredId}`);
+  assert.equal(afterBilling.data.orders.length, 1);
+  assert.equal(afterBilling.data.orders[0].invoices.length, 1);
+  assert.equal(afterBilling.data.game.status, 'AWAITING_PAYMENT');
+  const repeatedInvoice = await orgJar.req(invoicePath, { method: 'POST' });
+  assert.equal(repeatedInvoice.data.invoice.id, invoices[0].data.invoice.id);
+  assert.equal((await orgJar.req(`/api/documents/${invoices[0].data.invoice.id}?type=invoice`)).status, 200);
+  assert.equal((await orgJar.req(`/api/org/games/${corpGameId}/invoice`, { method: 'POST' })).status, 409);
+  console.log('✓ Deferred company registration, account visibility, invoice isolation and concurrent retry passed');
+
   console.log('\nALL LIVE E2E INTEGRATION CHECKS PASSED!');
 }
 

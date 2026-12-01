@@ -69,6 +69,26 @@ export default function OrgGameDashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [invoiceLoading, setInvoiceLoading] = useState(false);
+
+  const handleInvoice = async () => {
+    setError(null);
+    setNotice(null);
+    setInvoiceLoading(true);
+    try {
+      const res = await fetch(`/api/org/games/${gameId}/invoice`, { method: 'POST' });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.error ?? 'Не удалось сформировать счёт');
+        return;
+      }
+      window.location.assign(`/documents/${json.invoice.id}?type=invoice`);
+    } catch {
+      setError('Не удалось получить счёт. Компания сохранена — попробуйте ещё раз.');
+    } finally {
+      setInvoiceLoading(false);
+    }
+  };
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -244,9 +264,15 @@ export default function OrgGameDashboardPage() {
           <div className="alert alert-warning" style={{ marginBottom: 22 }}>
             <AlertCircle size={18} />
             <div>
-              <strong>Ожидает подтверждения оплаты.</strong> После поступления оплаты по счёту или
+              <strong>Компания зарегистрирована.</strong> Выставьте счёт в кабинете, когда будете готовы.
+              После поступления оплаты по счёту или
               подтверждения платежа Т-Банком игра автоматически перейдёт в статус OPEN и откроется
               для вступления сотрудников.
+              <div style={{ marginTop: 12 }}>
+                <button type="button" className="btn btn-primary" onClick={handleInvoice} disabled={invoiceLoading}>
+                  <FileText size={17} /> {invoiceLoading ? 'Формируем счёт...' : 'Выставить счёт'}
+                </button>
+              </div>
             </div>
           </div>
         )}
