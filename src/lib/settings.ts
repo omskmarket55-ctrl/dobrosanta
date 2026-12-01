@@ -27,7 +27,7 @@ export const DEFAULT_OPERATOR_REQUISITES = {
   ogrn: '325554300003845',
   legalAddress: 'Российская Федерация, Омская область',
   postalAddress: '',
-  contactEmail: 'support@dobrosanta.ru',
+  contactEmail: 'info@dobrosanta.ru',
   contactPhone: '',
   bankName: 'АО «ТБанк»',
   bic: '044525974',

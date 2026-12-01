@@ -131,6 +131,7 @@ export default function AdminPage() {
     dadataApiKey: '',
     hasDaDataKey: false,
   });
+  const [pwdForm, setPwdForm] = useState({ currentPassword: '', newPassword: '' });
 
   const loadOverview = useCallback(async () => {
     const res = await fetch('/api/admin/overview');
@@ -957,6 +958,61 @@ export default function AdminPage() {
                 Сохранить реквизиты и настройки DaData
               </button>
             </form>
+
+            <div style={{ marginTop: 32, paddingTop: 24, borderTop: '1px solid var(--color-border)' }}>
+              <h3 className="h3-card" style={{ fontSize: '1.15rem', marginBottom: 10 }}>
+                Смена пароля администратора
+              </h3>
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setBusy(true);
+                  setNotice(null);
+                  setError(null);
+                  const res = await fetch('/api/auth/change-password', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(pwdForm),
+                  });
+                  const j = await res.json();
+                  if (!res.ok) {
+                    setError(j.error ?? 'Не удалось сменить пароль');
+                  } else {
+                    setPwdForm({ currentPassword: '', newPassword: '' });
+                    setNotice('Пароль администратора успешно обновлён!');
+                  }
+                  setBusy(false);
+                }}
+                style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'end' }}
+              >
+                <div className="field" style={{ flex: 1, minWidth: 200 }}>
+                  <label htmlFor="adm-cur-pwd">Текущий пароль</label>
+                  <input
+                    id="adm-cur-pwd"
+                    className="input"
+                    type="password"
+                    required
+                    value={pwdForm.currentPassword}
+                    onChange={(e) => setPwdForm({ ...pwdForm, currentPassword: e.target.value })}
+                  />
+                </div>
+                <div className="field" style={{ flex: 1, minWidth: 200 }}>
+                  <label htmlFor="adm-new-pwd">Новый пароль (от 8 символов)</label>
+                  <input
+                    id="adm-new-pwd"
+                    className="input"
+                    type="password"
+                    required
+                    minLength={8}
+                    value={pwdForm.newPassword}
+                    onChange={(e) => setPwdForm({ ...pwdForm, newPassword: e.target.value })}
+                  />
+                </div>
+                <button type="submit" className="btn btn-secondary" disabled={busy}>
+                  Сменить пароль
+                </button>
+              </form>
+            </div>
           </div>
         )}
 

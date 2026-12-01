@@ -126,27 +126,47 @@ async function main() {
     });
   }
 
-  // Ensure at least one SUPERADMIN exists
-  const adminCount = await prisma.user.count({ where: { role: 'SUPERADMIN' } });
-  if (adminCount === 0) {
-    const now = new Date();
-    const adminEmail = process.env.INITIAL_ADMIN_EMAIL || 'admin@dobrosanta.ru';
-    const adminPassword = process.env.INITIAL_ADMIN_PASSWORD || 'DobroSanta2026!';
-    await prisma.user.create({
-      data: {
-        email: adminEmail.toLowerCase(),
-        phone: '+79000000001',
-        passwordHash: hashPassword(adminPassword),
-        firstName: 'Администратор',
-        lastName: 'ДоброСанта',
-        role: 'SUPERADMIN',
-        emailVerifiedAt: now,
-        phoneVerifiedAt: now,
-        isAdultConfirmed: true,
-        mfaEnabled: true,
-      },
+  // Ensure SUPERADMIN account exists on info@dobrosanta.ru (migrate old admin@dobrosanta.local if present)
+  const targetAdminEmail = (process.env.INITIAL_ADMIN_EMAIL || 'info@dobrosanta.ru').toLowerCase();
+  const existingTarget = await prisma.user.findUnique({ where: { email: targetAdminEmail } });
+  if (!existingTarget) {
+    const legacyAdmin = await prisma.user.findUnique({ where: { email: 'admin@dobrosanta.local' } });
+    if (legacyAdmin) {
+      await prisma.user.update({
+        where: { id: legacyAdmin.id },
+        data: {
+          email: targetAdminEmail,
+          firstName: 'Артём',
+          lastName: 'Ганжа',
+          role: 'SUPERADMIN',
+        },
+      });
+      console.log(`Migrated SUPERADMIN email to ${targetAdminEmail}`);
+    } else {
+      const now = new Date();
+      const adminPassword = process.env.INITIAL_ADMIN_PASSWORD || 'DobroSanta2026!';
+      await prisma.user.create({
+        data: {
+          email: targetAdminEmail,
+          phone: '+79000000001',
+          passwordHash: hashPassword(adminPassword),
+          firstName: 'Артём',
+          lastName: 'Ганжа',
+          role: 'SUPERADMIN',
+          emailVerifiedAt: now,
+          phoneVerifiedAt: now,
+          isAdultConfirmed: true,
+          mfaEnabled: true,
+        },
+      });
+      console.log(`Created SUPERADMIN: ${targetAdminEmail}`);
+    }
+  } else if (existingTarget.role !== 'SUPERADMIN') {
+    await prisma.user.update({
+      where: { id: existingTarget.id },
+      data: { role: 'SUPERADMIN' },
     });
-    console.log(`Created initial SUPERADMIN: ${adminEmail}`);
+    console.log(`Promoted ${targetAdminEmail} to SUPERADMIN`);
   }
 
   await prisma.platformSettings.upsert({
@@ -159,7 +179,7 @@ async function main() {
       kpp: '',
       ogrn: '325554300003845',
       legalAddress: 'Российская Федерация, Омская область',
-      contactEmail: 'support@dobrosanta.ru',
+      contactEmail: 'info@dobrosanta.ru',
       bankName: 'АО «ТБанк»',
       bic: '044525974',
       checkingAccount: '40802810000008859670',
