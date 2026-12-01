@@ -8,6 +8,7 @@ import './globals.css';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { SnowfallLayer } from '@/components/SnowfallLayer';
+import { SiteFrame } from '@/components/SiteFrame';
 
 const appUrl = process.env.APP_URL ?? 'https://dobrosanta.ru';
 
@@ -38,10 +39,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="ru">
       <body>
-        <SnowfallLayer />
-        <Navbar />
-        <main style={{ minHeight: 'calc(100vh - 280px)' }}>{children}</main>
-        <Footer />
+        <SiteFrame navigation={<Navbar />} footer={<Footer />} background={<SnowfallLayer />}>
+          {children}
+        </SiteFrame>
       </body>
     </html>
   );
