@@ -29,6 +29,9 @@
   --shadow-lg: 0 24px 56px rgba(23, 47, 41, 0.11), 0 4px 12px rgba(23, 47, 41, 0.05);
   --shadow-pine: 0 12px 28px rgba(23, 77, 61, 0.22);
 
+  /* Typography */
+  --font-manrope: 'Manrope';
+
   /* Layout */
   --container-max: 1280px;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);

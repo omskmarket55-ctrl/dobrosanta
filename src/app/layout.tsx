@@ -1,23 +1,13 @@
 import type { Metadata } from 'next';
-import { Manrope, Lora } from 'next/font/google';
+import '@fontsource/manrope/400.css';
+import '@fontsource/manrope/500.css';
+import '@fontsource/manrope/600.css';
+import '@fontsource/manrope/700.css';
+import '@fontsource/manrope/800.css';
 import './globals.css';
 import { Navbar } from '@/components/Navbar';
 import { Footer } from '@/components/Footer';
 import { SnowfallLayer } from '@/components/SnowfallLayer';
-
-const manrope = Manrope({
-  subsets: ['latin', 'cyrillic'],
-  weight: ['400', '500', '600', '700', '800'],
-  variable: '--font-manrope',
-  display: 'swap',
-});
-
-const lora = Lora({
-  subsets: ['latin', 'cyrillic'],
-  weight: ['500', '600', '700'],
-  variable: '--font-lora',
-  display: 'swap',
-});
 
 const appUrl = process.env.APP_URL ?? 'https://dobrosanta.ru';
 
@@ -46,7 +36,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="ru" className={`${manrope.variable} ${lora.variable}`}>
+    <html lang="ru">
       <body>
         <SnowfallLayer />
         <Navbar />
