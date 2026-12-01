@@ -11,6 +11,26 @@ jobs:
     # Runs only when SERVER_HOST and SERVER_SSH_KEY (or SERVER_PASSWORD) secrets are configured
     if: ${{ vars.AUTO_DEPLOY_ENABLED == 'true' }}
     steps:
+      - name: Check deployment settings
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+          SERVER_PASSWORD: ${{ secrets.SERVER_PASSWORD }}
+        run: |
+          missing=0
+          for name in SERVER_HOST SERVER_USER; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Missing required Actions secret: $name"
+              missing=1
+            fi
+          done
+          if [ -z "$SERVER_SSH_KEY" ] && [ -z "$SERVER_PASSWORD" ]; then
+            echo "::error::Configure either SERVER_SSH_KEY or SERVER_PASSWORD in Actions secrets"
+            missing=1
+          fi
+          exit "$missing"
+
       - name: Deploy via SSH
         uses: appleboy/ssh-action@v1.2.0
         with:
