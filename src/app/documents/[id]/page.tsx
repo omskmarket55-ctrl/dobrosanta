@@ -88,12 +88,20 @@ function DocumentViewContent() {
             <div>
               <div style={{ fontWeight: 700, marginBottom: 6 }}>Исполнитель (Продавец):</div>
               <div>{d.sellerSnapshot?.name}</div>
-              <div>ИНН {d.sellerSnapshot?.inn} / КПП {d.sellerSnapshot?.kpp}</div>
-              <div>{d.sellerSnapshot?.address}</div>
+              <div>
+                ИНН {d.sellerSnapshot?.inn}
+                {d.sellerSnapshot?.kpp ? ` / КПП ${d.sellerSnapshot.kpp}` : ''}
+                {d.sellerSnapshot?.ogrn ? ` / ОГРНИП ${d.sellerSnapshot.ogrn}` : ''}
+              </div>
+              {d.sellerSnapshot?.address && <div>{d.sellerSnapshot.address}</div>}
               {d.sellerSnapshot?.bankName && (
-                <div>Банк: {d.sellerSnapshot.bankName}, БИК {d.sellerSnapshot.bic}, р/с {d.sellerSnapshot.account}</div>
+                <div>
+                  Банк: {d.sellerSnapshot.bankName}, БИК {d.sellerSnapshot.bic}, р/с{' '}
+                  {d.sellerSnapshot.account}
+                  {d.sellerSnapshot.corrAccount ? `, к/с ${d.sellerSnapshot.corrAccount}` : ''}
+                </div>
               )}
-              <div>Налоговый режим / НДС: {d.sellerSnapshot?.vatMode ?? 'Уточняется оператором'}</div>
+              <div>Налоговый режим / НДС: {d.sellerSnapshot?.vatMode ?? 'Без НДС (УСН)'}</div>
             </div>
             <div>
               <div style={{ fontWeight: 700, marginBottom: 6 }}>Заказчик (Покупатель):</div>

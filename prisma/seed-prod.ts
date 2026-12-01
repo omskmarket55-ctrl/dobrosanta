@@ -149,6 +149,27 @@ async function main() {
     console.log(`Created initial SUPERADMIN: ${adminEmail}`);
   }
 
+  await prisma.platformSettings.upsert({
+    where: { id: 'default' },
+    update: {},
+    create: {
+      id: 'default',
+      operatorName: 'ИНДИВИДУАЛЬНЫЙ ПРЕДПРИНИМАТЕЛЬ ГАНЖА АРТЁМ ИВАНОВИЧ',
+      inn: '552502972993',
+      kpp: '',
+      ogrn: '325554300003845',
+      legalAddress: 'Российская Федерация, Омская область',
+      contactEmail: 'support@dobrosanta.ru',
+      bankName: 'АО «ТБанк»',
+      bic: '044525974',
+      checkingAccount: '40802810000008859670',
+      corrAccount: '30101810145250000974',
+      vatMode: 'Без НДС (УСН)',
+      signerTitle: 'Индивидуальный предприниматель',
+      signerName: 'Ганжа Артём Иванович',
+    },
+  });
+
   console.log('Production bootstrap completed cleanly (0 demo records).');
 }
 

@@ -20,25 +20,43 @@ export interface OperatorRequisites {
   hasDaDataKey: boolean;
 }
 
+export const DEFAULT_OPERATOR_REQUISITES = {
+  operatorName: 'ИНДИВИДУАЛЬНЫЙ ПРЕДПРИНИМАТЕЛЬ ГАНЖА АРТЁМ ИВАНОВИЧ',
+  inn: '552502972993',
+  kpp: '',
+  ogrn: '325554300003845',
+  legalAddress: 'Российская Федерация, Омская область',
+  postalAddress: '',
+  contactEmail: 'support@dobrosanta.ru',
+  contactPhone: '',
+  bankName: 'АО «ТБанк»',
+  bic: '044525974',
+  checkingAccount: '40802810000008859670',
+  corrAccount: '30101810145250000974',
+  vatMode: 'Без НДС (УСН)',
+  signerTitle: 'Индивидуальный предприниматель',
+  signerName: 'Ганжа Артём Иванович',
+};
+
 export async function getPlatformSettings(): Promise<OperatorRequisites> {
   const row = await prisma.platformSettings.findUnique({ where: { id: 'default' } }).catch(() => null);
 
   return {
-    operatorName: row?.operatorName || process.env.SELLER_NAME || '',
-    inn: row?.inn || (process.env.SELLER_INN !== '0000000000' ? process.env.SELLER_INN ?? '' : ''),
-    kpp: row?.kpp || (process.env.SELLER_KPP !== '000000000' ? process.env.SELLER_KPP ?? '' : ''),
-    ogrn: row?.ogrn || process.env.SELLER_OGRN || '',
-    legalAddress: row?.legalAddress || process.env.SELLER_ADDRESS || '',
-    postalAddress: row?.postalAddress || row?.legalAddress || process.env.SELLER_ADDRESS || '',
-    contactEmail: row?.contactEmail || 'support@dobrosanta.ru',
-    contactPhone: row?.contactPhone || '',
-    bankName: row?.bankName || process.env.SELLER_BANK_NAME || '',
-    bic: row?.bic || process.env.SELLER_BIC || '',
-    checkingAccount: row?.checkingAccount || process.env.SELLER_ACCOUNT || '',
-    corrAccount: row?.corrAccount || process.env.SELLER_CORR_ACCOUNT || '',
-    vatMode: row?.vatMode || process.env.SELLER_VAT_MODE || 'Уточняется оператором',
-    signerTitle: row?.signerTitle || 'Руководитель',
-    signerName: row?.signerName || '',
+    operatorName: row?.operatorName || process.env.SELLER_NAME || DEFAULT_OPERATOR_REQUISITES.operatorName,
+    inn: row?.inn || DEFAULT_OPERATOR_REQUISITES.inn,
+    kpp: row?.kpp ?? DEFAULT_OPERATOR_REQUISITES.kpp,
+    ogrn: row?.ogrn || DEFAULT_OPERATOR_REQUISITES.ogrn,
+    legalAddress: row?.legalAddress || DEFAULT_OPERATOR_REQUISITES.legalAddress,
+    postalAddress: row?.postalAddress || row?.legalAddress || DEFAULT_OPERATOR_REQUISITES.legalAddress,
+    contactEmail: row?.contactEmail || DEFAULT_OPERATOR_REQUISITES.contactEmail,
+    contactPhone: row?.contactPhone || DEFAULT_OPERATOR_REQUISITES.contactPhone,
+    bankName: row?.bankName || DEFAULT_OPERATOR_REQUISITES.bankName,
+    bic: row?.bic || DEFAULT_OPERATOR_REQUISITES.bic,
+    checkingAccount: row?.checkingAccount || DEFAULT_OPERATOR_REQUISITES.checkingAccount,
+    corrAccount: row?.corrAccount || DEFAULT_OPERATOR_REQUISITES.corrAccount,
+    vatMode: row?.vatMode || DEFAULT_OPERATOR_REQUISITES.vatMode,
+    signerTitle: row?.signerTitle || DEFAULT_OPERATOR_REQUISITES.signerTitle,
+    signerName: row?.signerName || DEFAULT_OPERATOR_REQUISITES.signerName,
     hasDaDataKey: Boolean(row?.dadataKeyCipher || process.env.DADATA_API_KEY),
   };
 }
