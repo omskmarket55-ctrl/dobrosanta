@@ -15,6 +15,7 @@ import {
   Building2,
   Search,
 } from 'lucide-react';
+import AdminCompanies from '@/components/AdminCompanies';
 import { formatMskDate, formatRubles } from '@/lib/format';
 
 interface AdminData {
@@ -83,6 +84,7 @@ interface AdminData {
     game: { title: string } | null;
   }>;
   auditLogs: Array<{
+    metadata?: { reason?: string; mode?: string; withoutPayment?: boolean } | null;
     id: string;
     action: string;
     entity: string;
@@ -96,7 +98,8 @@ export default function AdminPage() {
   const [data, setData] = useState<AdminData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [tab, setTab] = useState<'draw' | 'moderation' | 'finance' | 'tickets' | 'email' | 'company' | 'audit'>('draw');
+  const [tab, setTab] = useState<'draw' | 'moderation' | 'finance' | 'tickets' | 'email' | 'company' | 'companies' | 'audit'>('draw');
+  useEffect(() => { if (new URLSearchParams(window.location.search).get('section') === 'companies') setTab('companies'); }, []);
   const [busy, setBusy] = useState(false);
 
   const [smtp, setSmtp] = useState({
@@ -327,6 +330,9 @@ export default function AdminPage() {
         </div>
 
         <div className="tabs">
+          <button type="button" className={`tab-btn ${tab === 'companies' ? 'tab-btn-active' : ''}`} onClick={() => setTab('companies')}>
+            <Building2 size={14} style={{ marginRight: 6 }} /> Компании
+          </button>
           <button type="button" className={`tab-btn ${tab === 'draw' ? 'tab-btn-active' : ''}`} onClick={() => setTab('draw')}>
             <Sparkles size={14} style={{ marginRight: 6 }} /> Жеребьёвка
           </button>
@@ -343,12 +349,14 @@ export default function AdminPage() {
             <Mail size={14} style={{ marginRight: 6 }} /> Почта (SMTP)
           </button>
           <button type="button" className={`tab-btn ${tab === 'company' ? 'tab-btn-active' : ''}`} onClick={() => setTab('company')}>
-            <Building2 size={14} style={{ marginRight: 6 }} /> Компания и DaData
+            <Building2 size={14} style={{ marginRight: 6 }} /> Реквизиты оператора и DaData
           </button>
           <button type="button" className={`tab-btn ${tab === 'audit' ? 'tab-btn-active' : ''}`} onClick={() => setTab('audit')}>
             <History size={14} style={{ marginRight: 6 }} /> Аудит
           </button>
         </div>
+
+        {tab === 'companies' && <AdminCompanies />}
 
         {tab === 'draw' && data.publicDrawPreview && (
           <div className="card">
@@ -1027,6 +1035,7 @@ export default function AdminPage() {
                     <th>Действие</th>
                     <th>Сущность</th>
                     <th>Инициатор</th>
+                    <th>Причина / режим</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1036,6 +1045,7 @@ export default function AdminPage() {
                       <td><strong>{log.action}</strong></td>
                       <td>{log.entity} ({log.entityId.slice(0, 8)})</td>
                       <td>{log.actor ? `${log.actor.email} (${log.actor.role})` : 'system'}</td>
+                      <td>{log.metadata?.reason ?? log.metadata?.mode ?? '—'}{log.metadata?.withoutPayment && ' · без оплаты'}</td>
                     </tr>
                   ))}
                 </tbody>

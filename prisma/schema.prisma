@@ -200,6 +200,7 @@ model Game {
   allowedTierSlugs    String[]     // Empty or all 3 slugs
   maxParticipants     Int?         // null = unlimited
   planCodeSnapshot    String?      // TEAM | BUSINESS | UNLIMITED
+  tariffExpiresAt     DateTime?    // Explicit expiry; legacy paid games derive it from payment date
   inviteTokenHash     String?      @unique
   inviteTokenPreview  String?      // Only stored for organizer display (or raw token for invite link)
   inviteExpiresAt     DateTime?

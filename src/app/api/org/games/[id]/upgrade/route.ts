@@ -1,3 +1,4 @@
+import { requireCorporateTerm } from '@/lib/corporate-access';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
@@ -43,6 +44,8 @@ export async function POST(
     if (game.organization?.ownerId !== user.id) {
       return NextResponse.json({ error: 'Нет прав на изменение тарифа' }, { status: 403 });
     }
+    await requireCorporateTerm(game);
+
     if (game.status !== 'OPEN') {
       return NextResponse.json(
         { error: 'Повышение тарифа возможно только для открытой игры до закрытия приёма' },

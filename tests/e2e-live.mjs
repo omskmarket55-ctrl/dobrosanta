@@ -264,6 +264,61 @@ async function run() {
   assert.equal((await orgJar.req(`/api/org/games/${corpGameId}/invoice`, { method: 'POST' })).status, 409);
   console.log('✓ Deferred company registration, account visibility, invoice isolation and concurrent retry passed');
 
+  // Administrative company management must not impersonate an owner or fabricate revenue.
+  assert.equal((await new CookieJar().req('/api/admin/companies')).status, 401);
+  assert.equal((await orgJar.req('/api/admin/companies')).status, 403);
+  const companyList = await adminJar.req('/api/admin/companies');
+  assert.equal(companyList.status, 200);
+  assert.equal(companyList.data.canEdit, true);
+  const company = companyList.data.companies.find(c => c.id === deferred.data.organization.id);
+  assert.ok(company);
+  assert.equal(company.owner.email, 'organizer@dobrosanta.local');
+  const companyApi = `/api/admin/companies/${company.id}`;
+  const grant = { action: 'grant_tariff', gameId: deferredId, planCode: 'BUSINESS', expiresAt: new Date(Date.now() + 60 * 86400000).toISOString(), reason: 'Льготное продление для интеграционного теста' };
+  assert.equal((await orgJar.req(companyApi, { method: 'PATCH', json: grant })).status, 403);
+  assert.equal((await adminJar.req(companyApi, { method: 'PATCH', json: { ...grant, reason: '' } })).status, 422);
+  assert.equal((await adminJar.req(companyApi, { method: 'PATCH', json: { ...grant, expiresAt: '2020-01-01T00:00:00.000Z' } })).status, 422);
+  const metricsBeforeGrant = await adminJar.req('/api/admin/overview');
+  assert.equal((await adminJar.req(companyApi, { method: 'PATCH', json: grant })).status, 200);
+  const granted = await orgJar.req(`/api/org/games/${deferredId}`);
+  assert.equal(granted.data.game.status, 'OPEN');
+  assert.equal(granted.data.game.planCodeSnapshot, 'BUSINESS');
+  assert.equal(granted.data.game.tariffExpiresAt, grant.expiresAt);
+  assert.equal(granted.data.orders.length, 1);
+  assert.equal(granted.data.orders[0].status, 'AWAITING_TRANSFER');
+  assert.equal(granted.data.orders[0].acts.length, 0);
+  const metricsAfterGrant = await adminJar.req('/api/admin/overview');
+  assert.equal(metricsAfterGrant.data.metrics.corporateRevenueKopecks, metricsBeforeGrant.data.metrics.corporateRevenueKopecks);
+  assert.ok(metricsAfterGrant.data.auditLogs.some(a => a.action === 'ADMIN_TARIFF_GRANTED' && a.entityId === deferredId));
+  const view = await adminJar.req(`${companyApi}/access`, { method: 'POST', json: { gameId: deferredId, mode: 'view' } });
+  assert.equal(view.status, 200);
+  const adminView = await adminJar.req(`/api/org/games/${deferredId}?adminMode=view`);
+  assert.equal(adminView.data.access.canEdit, false);
+  assert.equal((await adminJar.req(`/api/org/games/${deferredId}?adminMode=view`, { method: 'PATCH', json: { action: 'rotate_invite' } })).status, 403);
+  const edit = await adminJar.req(`${companyApi}/access`, { method: 'POST', json: { gameId: deferredId, mode: 'edit' } });
+  assert.equal(edit.status, 200);
+  assert.equal((await adminJar.req(`/api/org/games/${deferredId}?adminMode=edit`, { method: 'PATCH', json: { action: 'rotate_invite' } })).status, 200);
+  const foreignCompany = companyList.data.companies.find(c => c.id !== company.id);
+  assert.ok(foreignCompany);
+  assert.equal((await adminJar.req(`/api/admin/companies/${foreignCompany.id}`, { method: 'PATCH', json: grant })).status, 404);
+  const updateCompany = { action: 'organization', name: `ООО Админ ${suffix}`, inn: '7701234567', kpp: '770101001', legalAddress: 'г. Москва, ул. Тестовая, д. 10', docsEmail: 'docs@test.local', contactName: 'Контакт Тестов', contactPhone: '+79000000000', reason: 'Исправление реквизитов по обращению' };
+  assert.equal((await adminJar.req(companyApi, { method: 'PATCH', json: updateCompany })).status, 200);
+  const settings = { action: 'game', gameId: deferredId, title: 'Игра после редактирования администратором', welcomeText: 'Добро пожаловать!', deliveryMode: 'CORPORATE_OFFLINE', allowedEmailDomain: '', registrationEndsAt: new Date(Date.now() + 7 * 86400000).toISOString(), drawScheduledAt: new Date(Date.now() + 8 * 86400000).toISOString(), reason: 'Перенос дат по обращению организатора' };
+  assert.equal((await adminJar.req(companyApi, { method: 'PATCH', json: settings })).status, 200);
+  const ownerAfterEdit = await orgJar.req(`/api/org/games/${deferredId}`);
+  assert.equal(ownerAfterEdit.data.game.organization.name, updateCompany.name);
+  assert.equal(ownerAfterEdit.data.game.title, settings.title);
+  assert.equal(ownerAfterEdit.data.game.drawScheduledAt, settings.drawScheduledAt);
+  const paidGame = await orgJar.req(`/api/org/games/${corpGameId}`);
+  const expiryMs = Date.parse(paidGame.data.game.tariffExpiresAt);
+  assert.ok(expiryMs > Date.now() + 29 * 86400000 && expiryMs <= Date.now() + 30 * 86400000);
+  const transfer = await adminJar.req('/api/admin/moderation', { method: 'POST', json: { action: 'confirm_bank_transfer', orderId: granted.data.orders[0].id, bankTxId: `bank-admin-${suffix}` } });
+  assert.equal(transfer.status, 200);
+  const afterTransfer = await orgJar.req(`/api/org/games/${deferredId}`);
+  assert.equal(afterTransfer.data.game.tariffExpiresAt, grant.expiresAt, 'Payment must preserve a longer manual extension');
+  assert.equal(afterTransfer.data.orders[0].status, 'PAID');
+  console.log('✓ Admin company list, read-only/edit access, audited edits, free tariff grants and paid 30-day term passed');
+
   console.log('\nALL LIVE E2E INTEGRATION CHECKS PASSED!');
 }
 

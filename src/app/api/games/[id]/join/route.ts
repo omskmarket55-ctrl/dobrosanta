@@ -1,3 +1,4 @@
+import { requireCorporateTerm } from '@/lib/corporate-access';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
@@ -34,6 +35,8 @@ export async function POST(
       if (!game || game.type !== 'CORPORATE') {
         throw new AuthError('Корпоративная игра не найдена', 404);
       }
+
+      await requireCorporateTerm(game);
 
       if (game.inviteTokenHash !== tokenHash) {
         throw new AuthError('Приглашение недействительно или было отозвано', 403);

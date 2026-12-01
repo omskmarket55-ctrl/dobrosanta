@@ -1,3 +1,4 @@
+import { corporateExpiry } from './corporate-access';
 import { prisma } from './prisma';
 import { executeGameDraw } from './draw';
 
@@ -47,10 +48,12 @@ export async function runSchedulerTick(now = new Date()): Promise<SchedulerRepor
       status: { in: ['OPEN', 'LOCKED'] },
       drawScheduledAt: { lte: now },
     },
-    select: { id: true },
+    select: { id: true, type: true, tariffExpiresAt: true },
   });
 
   for (const g of gamesToDraw) {
+    const expiry = g.type === 'CORPORATE' ? await corporateExpiry(g) : null;
+    if (expiry && expiry <= now) continue;
     const res = await executeGameDraw(g.id);
     if (!res.alreadyExecuted) {
       drawnGames++;

@@ -1,3 +1,4 @@
+import { requireCorporateTerm } from './corporate-access';
 import crypto from 'node:crypto';
 import { prisma } from './prisma';
 import { sha256 } from './crypto';
@@ -193,6 +194,7 @@ export async function executeGameDraw(gameId: string, actorId?: string) {
         where: { id: gameId },
       });
       if (!game) throw new Error('Игра не найдена');
+      await requireCorporateTerm(game);
 
       const existingInTx = await tx.drawRun.findUnique({
         where: { idempotencyKey },

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { AuthError, requireRole } from '@/lib/auth';
 import { tryAtomicReleasePair } from '@/lib/release';
+import { paidTariffExpiry } from '@/lib/corporate-access';
 import { issueActForPaidOrder } from '@/lib/documents';
 
 const moderationSchema = z.discriminatedUnion('action', [
@@ -129,9 +130,13 @@ export async function POST(req: NextRequest) {
         });
 
         if (order.gameId) {
+          await tx.$queryRaw`SELECT id FROM "Game" WHERE id = ${order.gameId} FOR UPDATE`;
+          const game = await tx.game.findUniqueOrThrow({ where: { id: order.gameId } });
+          const upgradedPlan = order.type === 'CORPORATE_UPGRADE' && order.planCode
+            ? await tx.plan.findUnique({ where: { code: order.planCode } }) : null;
           await tx.game.update({
             where: { id: order.gameId },
-            data: { status: 'OPEN' },
+            data: { status: game.status === 'AWAITING_PAYMENT' ? 'OPEN' : game.status, tariffExpiresAt: order.type === 'CORPORATE_PLAN' ? paidTariffExpiry(now, game.tariffExpiresAt) : undefined, ...(upgradedPlan ? { planCodeSnapshot: upgradedPlan.code, maxParticipants: upgradedPlan.maxParticipants } : {}) },
           });
         }
 

@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useEffect, useState, useCallback } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
+import { AdminCompanyEditor } from '@/components/AdminCompanies';
 import QRCode from 'qrcode';
 import {
   Copy,
@@ -22,6 +23,7 @@ import {
 } from '@/lib/format';
 
 interface OrgGameData {
+  access: { isAdmin: boolean; canEdit: boolean };
   game: {
     id: string;
     title: string;
@@ -33,7 +35,8 @@ interface OrgGameData {
     inviteTokenPreview: string | null;
     registrationEndsAt: string;
     drawScheduledAt: string;
-    organization: { name: string; inn: string | null } | null;
+    tariffExpiresAt: string | null;
+    organization: { id: string; name: string; inn: string | null } | null;
   };
   participants: Array<{
     membershipId: string;
@@ -63,6 +66,8 @@ interface OrgGameData {
 export default function OrgGameDashboardPage() {
   const params = useParams<{ id: string }>();
   const gameId = params.id;
+  const mode = useSearchParams().get('adminMode') === 'edit' ? 'edit' : 'view';
+  const gameApi = `/api/org/games/${gameId}?adminMode=${mode}`;
 
   const [data, setData] = useState<OrgGameData | null>(null);
   const [qrSvg, setQrSvg] = useState<string>('');
@@ -92,7 +97,7 @@ export default function OrgGameDashboardPage() {
 
   const loadData = useCallback(async () => {
     setLoading(true);
-    const res = await fetch(`/api/org/games/${gameId}`);
+    const res = await fetch(gameApi);
     const json = await res.json();
     if (!res.ok) {
       setError(json.error ?? 'Нет доступа к кабинету организатора');
@@ -106,7 +111,7 @@ export default function OrgGameDashboardPage() {
       setQrSvg(svg);
     }
     setLoading(false);
-  }, [gameId]);
+  }, [gameApi]);
 
   useEffect(() => {
     loadData();
@@ -125,7 +130,7 @@ export default function OrgGameDashboardPage() {
 
   const handleRotateInvite = async () => {
     setNotice(null);
-    const res = await fetch(`/api/org/games/${gameId}`, {
+    const res = await fetch(gameApi, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'rotate_invite' }),
@@ -139,7 +144,7 @@ export default function OrgGameDashboardPage() {
   const handleRunDraw = async () => {
     setNotice(null);
     setError(null);
-    const res = await fetch(`/api/org/games/${gameId}`, {
+    const res = await fetch(gameApi, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'run_draw' }),
@@ -196,6 +201,16 @@ export default function OrgGameDashboardPage() {
   return (
     <div className="section" style={{ paddingTop: 36 }}>
       <div className="container">
+        {data.access.isAdmin && <div className="alert alert-info" style={{ marginBottom: 18 }}>
+          <div><strong>Администратор · {data.access.canEdit ? 'режим редактирования' : 'только просмотр'}</strong>
+            <p>Вы работаете под своим аккаунтом. Действия администратора записываются в аудит.</p>
+            <Link href="/admin?section=companies">← Вернуться к списку компаний</Link>
+          </div>
+        </div>}
+        <p style={{ marginBottom: 18 }}>Тариф действует до: <strong>{data.game.tariffExpiresAt ? formatMskDate(data.game.tariffExpiresAt) : data.game.status === 'AWAITING_PAYMENT' ? 'Не активирован' : 'Срок ранее не задан'}</strong>
+          {data.game.tariffExpiresAt && new Date(data.game.tariffExpiresAt) <= new Date() && ' — срок истёк, доступно продление у администратора'}
+        </p>
+        {data.access.isAdmin && data.access.canEdit && data.game.organization && <AdminCompanyEditor companyId={data.game.organization.id} gameId={gameId} onSaved={loadData} />}
         <div
           style={{
             display: 'flex',
@@ -222,7 +237,7 @@ export default function OrgGameDashboardPage() {
             <Link href={`/account?gameId=${data.game.id}`} className="btn btn-primary btn-sm">
               Участвовать как игрок
             </Link>
-            {data.game.status === 'OPEN' && data.game.planCodeSnapshot !== 'UNLIMITED' && (
+            {!data.access.isAdmin && data.game.status === 'OPEN' && data.game.planCodeSnapshot !== 'UNLIMITED' && (
               <button
                 type="button"
                 className="btn btn-cranberry btn-sm"
@@ -260,7 +275,7 @@ export default function OrgGameDashboardPage() {
           </div>
         )}
 
-        {data.game.status === 'AWAITING_PAYMENT' && (
+        {!data.access.isAdmin && data.game.status === 'AWAITING_PAYMENT' && (
           <div className="alert alert-warning" style={{ marginBottom: 22 }}>
             <AlertCircle size={18} />
             <div>
@@ -304,7 +319,7 @@ export default function OrgGameDashboardPage() {
                 <button type="button" className="btn btn-primary btn-sm" onClick={handleCopyInvite}>
                   <Copy size={14} /> Скопировать
                 </button>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={handleRotateInvite}>
+                <button type="button" className="btn btn-secondary btn-sm" disabled={!data.access.canEdit} onClick={handleRotateInvite}>
                   <RefreshCw size={14} /> Ротация токена
                 </button>
               </div>
@@ -331,7 +346,7 @@ export default function OrgGameDashboardPage() {
               <button
                 type="button"
                 className="btn btn-cranberry btn-sm"
-                disabled={data.drawPreview.totalEligible < 2}
+                disabled={!data.access.canEdit || data.drawPreview.totalEligible < 2}
                 onClick={handleRunDraw}
               >
                 <Sparkles size={15} />

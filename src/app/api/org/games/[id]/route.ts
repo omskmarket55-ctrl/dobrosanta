@@ -1,3 +1,4 @@
+import { corporateExpiry, requireCorporateTerm } from '@/lib/corporate-access';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
@@ -48,7 +49,7 @@ async function loadAuthorizedOrgGame(gameId: string, userId: string, role: strin
 }
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ id: string }> },
 ) {
   try {
@@ -56,6 +57,7 @@ export async function GET(
     const { id: gameId } = await context.params;
     const game = await loadAuthorizedOrgGame(gameId, user.id, user.role);
 
+    const expiry = await corporateExpiry(game);
     // Stage progress stats WITHOUT exposing pickup codes, addresses, or pairings!
     const assignments = await prisma.assignment.findMany({
       where: { gameId: game.id },
@@ -78,6 +80,7 @@ export async function GET(
     const drawPreview = await previewGameDraw(game.id);
 
     return NextResponse.json({
+      access: { isAdmin: isAdminRole(user.role), canEdit: (!isAdminRole(user.role) && (!expiry || expiry > new Date())) || (user.role === 'SUPERADMIN' && req.nextUrl.searchParams.get('adminMode') === 'edit') },
       game: {
         id: game.id,
         title: game.title,
@@ -92,6 +95,7 @@ export async function GET(
         registrationEndsAt: game.registrationEndsAt,
         drawScheduledAt: game.drawScheduledAt,
         organization: game.organization,
+        tariffExpiresAt: expiry,
       },
       participants,
       orders: game.orders,
@@ -129,6 +133,11 @@ export async function PATCH(
     const user = await requireUser();
     const { id: gameId } = await context.params;
     const game = await loadAuthorizedOrgGame(gameId, user.id, user.role);
+    if (isAdminRole(user.role)) {
+      if (user.role !== 'SUPERADMIN' || req.nextUrl.searchParams.get('adminMode') !== 'edit') throw new AuthError('Кабинет открыт только для просмотра', 403);
+    } else {
+      await requireCorporateTerm(game);
+    }
 
     const body = await req.json();
     const parsed = patchOrgSchema.safeParse(body);
@@ -137,6 +146,9 @@ export async function PATCH(
     }
 
     const payload = parsed.data;
+    if (isAdminRole(user.role)) {
+      await prisma.auditLog.create({ data: { actorId: user.id, action: 'ADMIN_COMPANY_ACTION', entity: 'Game', entityId: game.id, metadata: { action: payload.action } } });
+    }
 
     if (payload.action === 'rotate_invite') {
       const newToken = generateSecureToken(20);

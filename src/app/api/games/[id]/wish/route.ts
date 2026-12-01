@@ -1,3 +1,4 @@
+import { requireCorporateTerm } from '@/lib/corporate-access';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { MarketplaceProvider } from '@prisma/client';
@@ -45,6 +46,7 @@ export async function POST(
       return NextResponse.json({ error: 'Игра не найдена' }, { status: 404 });
     }
 
+    await requireCorporateTerm(game);
     if (game.status !== 'OPEN' || new Date() > game.registrationEndsAt) {
       return NextResponse.json(
         { error: 'Приём и редактирование желаний закрыты. Для изменений обратитесь в поддержку.' },

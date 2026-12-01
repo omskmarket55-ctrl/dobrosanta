@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { verifyTBankWebhookToken } from '@/lib/tbank';
+import { paidTariffExpiry } from '@/lib/corporate-access';
 import { issueActForPaidOrder } from '@/lib/documents';
 
 /**
@@ -84,9 +85,11 @@ export async function POST(req: NextRequest) {
         });
 
         if (order.type === 'CORPORATE_PLAN' && order.gameId) {
+          await tx.$queryRaw`SELECT id FROM "Game" WHERE id = ${order.gameId} FOR UPDATE`;
+          const game = await tx.game.findUniqueOrThrow({ where: { id: order.gameId } });
           await tx.game.update({
             where: { id: order.gameId },
-            data: { status: 'OPEN' },
+            data: { status: game.status === 'AWAITING_PAYMENT' ? 'OPEN' : game.status, tariffExpiresAt: paidTariffExpiry(now, game.tariffExpiresAt) },
           });
           await tx.invoice.updateMany({
             where: { orderId: order.id },
