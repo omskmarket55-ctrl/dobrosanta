@@ -3,7 +3,7 @@
 import React, { useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { Building2, CreditCard, FileText, AlertCircle } from 'lucide-react';
+import { Building2, CreditCard, FileText, AlertCircle, Search, CheckCircle2 } from 'lucide-react';
 
 const PLANS = [
   { code: 'TEAM', name: 'Команда (до 30 чел.)', price: '799 ₽' },
@@ -30,7 +30,49 @@ function CorporateNewForm() {
   });
 
   const [error, setError] = useState<string | null>(null);
+  const [dadataNotice, setDadataNotice] = useState<string | null>(null);
+  const [dadataLoading, setDadataLoading] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  const handleDaDataLookup = async (innValue?: string) => {
+    const cleanInn = (innValue ?? form.inn).replace(/\D/g, '');
+    if (cleanInn.length !== 10 && cleanInn.length !== 12) {
+      setError('Для автозаполнения введите 10 цифр ИНН (юрлицо) или 12 цифр (ИП)');
+      return;
+    }
+
+    setError(null);
+    setDadataNotice(null);
+    setDadataLoading(true);
+    try {
+      const res = await fetch('/api/dadata/party', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ inn: cleanInn }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.error ?? 'Не удалось найти компанию по ИНН');
+        return;
+      }
+
+      const p = json.party;
+      setForm((prev) => ({
+        ...prev,
+        inn: p.inn || cleanInn,
+        organizationName: p.name || prev.organizationName,
+        kpp: p.kpp || prev.kpp,
+        legalAddress: p.legalAddress || prev.legalAddress,
+        contactName: p.contactName || prev.contactName,
+        gameTitle: prev.gameTitle || (p.name ? `Тайный Санта — ${p.name}` : ''),
+      }));
+      setDadataNotice(`Реквизиты заполнены автоматически из ЕГРЮЛ/ЕГРИП: ${p.name}`);
+    } catch {
+      setError('Сетевая ошибка при поиске по ИНН');
+    } finally {
+      setDadataLoading(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -73,7 +115,8 @@ function CorporateNewForm() {
             <span className="eyebrow">Оформление корпоративной игры</span>
             <h1 className="h2-section">Создание пространства компании</h1>
             <p style={{ fontSize: 14, color: 'var(--color-ink-muted)', marginTop: 6 }}>
-              Укажите реквизиты организации для формирования счёта (ТС-…) и акта (ТСА-…).
+              Введите ИНН — реквизиты организации или ИП подставятся автоматически через DaData для
+              счёта (ТС-…) и акта (ТСА-…).
             </p>
           </div>
 
@@ -81,6 +124,13 @@ function CorporateNewForm() {
             <div className="alert alert-error" style={{ marginBottom: 18 }}>
               <AlertCircle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
               <span>{error}</span>
+            </div>
+          )}
+
+          {dadataNotice && (
+            <div className="alert alert-success" style={{ marginBottom: 18 }}>
+              <CheckCircle2 size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+              <span>{dadataNotice}</span>
             </div>
           )}
 
@@ -114,16 +164,46 @@ function CorporateNewForm() {
               </div>
             </div>
 
-            <div className="field">
-              <label htmlFor="corp-gameTitle">Название корпоративной игры *</label>
-              <input
-                id="corp-gameTitle"
-                className="input"
-                required
-                value={form.gameTitle}
-                onChange={(e) => setForm({ ...form, gameTitle: e.target.value })}
-                placeholder="Тайный Санта — Команда Продукта 2026"
-              />
+            {/* INN first with DaData autofill button */}
+            <div className="grid-2" style={{ gap: 12, alignItems: 'end' }}>
+              <div className="field">
+                <label htmlFor="corp-inn">ИНН (10 или 12 цифр) *</label>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <input
+                    id="corp-inn"
+                    className="input"
+                    required
+                    value={form.inn}
+                    onChange={(e) => {
+                      const val = e.target.value.replace(/\D/g, '');
+                      setForm({ ...form, inn: val });
+                    }}
+                    placeholder="7701234567"
+                    maxLength={12}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={dadataLoading}
+                    onClick={() => handleDaDataLookup()}
+                    style={{ flexShrink: 0 }}
+                  >
+                    <Search size={15} />
+                    {dadataLoading ? 'Поиск...' : 'Заполнить'}
+                  </button>
+                </div>
+              </div>
+              <div className="field">
+                <label htmlFor="corp-kpp">КПП (для юрлиц)</label>
+                <input
+                  id="corp-kpp"
+                  className="input"
+                  value={form.kpp}
+                  onChange={(e) => setForm({ ...form, kpp: e.target.value.replace(/\D/g, '') })}
+                  placeholder="770101001"
+                  maxLength={9}
+                />
+              </div>
             </div>
 
             <div className="grid-2" style={{ gap: 12 }}>
@@ -135,7 +215,7 @@ function CorporateNewForm() {
                   required
                   value={form.organizationName}
                   onChange={(e) => setForm({ ...form, organizationName: e.target.value })}
-                  placeholder="ООО «Студия Север»"
+                  placeholder="Заполнится по ИНН или введите вручную"
                 />
               </div>
               <div className="field">
@@ -153,32 +233,6 @@ function CorporateNewForm() {
               </div>
             </div>
 
-            <div className="grid-2" style={{ gap: 12 }}>
-              <div className="field">
-                <label htmlFor="corp-inn">ИНН *</label>
-                <input
-                  id="corp-inn"
-                  className="input"
-                  required
-                  value={form.inn}
-                  onChange={(e) => setForm({ ...form, inn: e.target.value.replace(/\D/g, '') })}
-                  placeholder="7701234567"
-                  maxLength={12}
-                />
-              </div>
-              <div className="field">
-                <label htmlFor="corp-kpp">КПП (для юрлиц)</label>
-                <input
-                  id="corp-kpp"
-                  className="input"
-                  value={form.kpp}
-                  onChange={(e) => setForm({ ...form, kpp: e.target.value.replace(/\D/g, '') })}
-                  placeholder="770101001"
-                  maxLength={9}
-                />
-              </div>
-            </div>
-
             <div className="field">
               <label htmlFor="corp-address">Юридический адрес *</label>
               <input
@@ -187,7 +241,19 @@ function CorporateNewForm() {
                 required
                 value={form.legalAddress}
                 onChange={(e) => setForm({ ...form, legalAddress: e.target.value })}
-                placeholder="125009, г. Москва, ул. Тверская, д. 12"
+                placeholder="Заполнится автоматически по ИНН"
+              />
+            </div>
+
+            <div className="field">
+              <label htmlFor="corp-gameTitle">Название корпоративной игры *</label>
+              <input
+                id="corp-gameTitle"
+                className="input"
+                required
+                value={form.gameTitle}
+                onChange={(e) => setForm({ ...form, gameTitle: e.target.value })}
+                placeholder="Тайный Санта — Команда 2026"
               />
             </div>
 
@@ -212,7 +278,7 @@ function CorporateNewForm() {
                   required
                   value={form.contactName}
                   onChange={(e) => setForm({ ...form, contactName: e.target.value })}
-                  placeholder="Дмитрий Соколов"
+                  placeholder="ФИО руководителя или организатора"
                 />
               </div>
             </div>

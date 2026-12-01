@@ -3,7 +3,7 @@
 import React, { useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { LogIn, AlertCircle, Sparkles } from 'lucide-react';
+import { LogIn, AlertCircle } from 'lucide-react';
 
 function LoginForm() {
   const router = useRouter();
@@ -15,32 +15,28 @@ function LoginForm() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const performLogin = async (loginEmail: string, loginPass: string, redirect = nextUrl) => {
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
     setError(null);
     setLoading(true);
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: loginEmail, password: loginPass }),
+        body: JSON.stringify({ email, password }),
       });
       const data = await res.json();
       if (!res.ok) {
         setError(data.error ?? 'Ошибка входа');
         return;
       }
-      router.push(redirect);
+      router.push(nextUrl);
       router.refresh();
     } catch {
       setError('Сетевая ошибка');
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    performLogin(email, password);
   };
 
   return (
@@ -113,58 +109,6 @@ function LoginForm() {
               Зарегистрироваться
             </Link>
           </p>
-
-          {/* Staging / Demo quick-login panel */}
-          <div
-            style={{
-              marginTop: 24,
-              paddingTop: 20,
-              borderTop: '1px solid var(--color-border)',
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                fontSize: 12,
-                fontWeight: 700,
-                textTransform: 'uppercase',
-                letterSpacing: '0.07em',
-                color: 'var(--color-ink-subtle)',
-                marginBottom: 10,
-              }}
-            >
-              <Sparkles size={14} color="#C49B54" />
-              Быстрый вход для проверки (Sandbox)
-            </div>
-            <div style={{ display: 'grid', gap: 8 }}>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                disabled={loading}
-                onClick={() => performLogin('anna@dobrosanta.local', 'DobroSanta2026!', '/account')}
-              >
-                Участник (Анна Снегирёва)
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                disabled={loading}
-                onClick={() => performLogin('organizer@dobrosanta.local', 'DobroSanta2026!', '/account')}
-              >
-                Организатор компании (Студия Север)
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                disabled={loading}
-                onClick={() => performLogin('admin@dobrosanta.local', 'DobroSanta2026!', '/admin')}
-              >
-                Суперадмин (Жеребьёвка и модерация)
-              </button>
-            </div>
-          </div>
         </div>
       </div>
     </div>

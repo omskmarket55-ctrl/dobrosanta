@@ -748,3 +748,27 @@ model EmailSettings {
   updatedAt         DateTime @updatedAt
 }
 
+model PlatformSettings {
+  id               String   @id @default("default")
+  operatorName     String   @default("")
+  inn              String   @default("")
+  kpp              String   @default("")
+  ogrn             String   @default("")
+  legalAddress     String   @default("")
+  postalAddress    String   @default("")
+  contactEmail     String   @default("support@dobrosanta.ru")
+  contactPhone     String   @default("")
+  bankName         String   @default("")
+  bic              String   @default("")
+  checkingAccount  String   @default("")
+  corrAccount      String   @default("")
+  vatMode          String   @default("Без НДС (УСН)")
+  signerTitle      String   @default("Руководитель")
+  signerName       String   @default("")
+  dadataKeyCipher  String?
+  dadataKeyIv      String?
+  dadataKeyAuthTag String?
+  updatedAt        DateTime @updatedAt
+}
+
+

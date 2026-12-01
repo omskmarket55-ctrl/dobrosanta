@@ -12,6 +12,8 @@ import {
   History,
   Mail,
   Send,
+  Building2,
+  Search,
 } from 'lucide-react';
 import { formatMskDate, formatRubles } from '@/lib/format';
 
@@ -94,7 +96,7 @@ export default function AdminPage() {
   const [data, setData] = useState<AdminData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [tab, setTab] = useState<'draw' | 'moderation' | 'finance' | 'tickets' | 'email' | 'audit'>('draw');
+  const [tab, setTab] = useState<'draw' | 'moderation' | 'finance' | 'tickets' | 'email' | 'company' | 'audit'>('draw');
   const [busy, setBusy] = useState(false);
 
   const [smtp, setSmtp] = useState({
@@ -110,6 +112,26 @@ export default function AdminPage() {
   });
   const [testEmailTo, setTestEmailTo] = useState('');
 
+  const [company, setCompany] = useState({
+    operatorName: '',
+    inn: '',
+    kpp: '',
+    ogrn: '',
+    legalAddress: '',
+    postalAddress: '',
+    contactEmail: 'support@dobrosanta.ru',
+    contactPhone: '',
+    bankName: '',
+    bic: '',
+    checkingAccount: '',
+    corrAccount: '',
+    vatMode: 'Без НДС (УСН)',
+    signerTitle: 'Руководитель',
+    signerName: '',
+    dadataApiKey: '',
+    hasDaDataKey: false,
+  });
+
   const loadOverview = useCallback(async () => {
     const res = await fetch('/api/admin/overview');
     const json = await res.json();
@@ -119,11 +141,20 @@ export default function AdminPage() {
     }
     setData(json);
 
-    const smtpRes = await fetch('/api/admin/email-settings');
+    const [smtpRes, compRes] = await Promise.all([
+      fetch('/api/admin/email-settings'),
+      fetch('/api/admin/platform-settings'),
+    ]);
     if (smtpRes.ok) {
       const smtpJson = await smtpRes.json();
       if (smtpJson.settings) {
         setSmtp((prev) => ({ ...prev, ...smtpJson.settings, password: '' }));
+      }
+    }
+    if (compRes.ok) {
+      const compJson = await compRes.json();
+      if (compJson.settings) {
+        setCompany((prev) => ({ ...prev, ...compJson.settings, dadataApiKey: '' }));
       }
     }
   }, []);
@@ -309,6 +340,9 @@ export default function AdminPage() {
           </button>
           <button type="button" className={`tab-btn ${tab === 'email' ? 'tab-btn-active' : ''}`} onClick={() => setTab('email')}>
             <Mail size={14} style={{ marginRight: 6 }} /> Почта (SMTP)
+          </button>
+          <button type="button" className={`tab-btn ${tab === 'company' ? 'tab-btn-active' : ''}`} onClick={() => setTab('company')}>
+            <Building2 size={14} style={{ marginRight: 6 }} /> Компания и DaData
           </button>
           <button type="button" className={`tab-btn ${tab === 'audit' ? 'tab-btn-active' : ''}`} onClick={() => setTab('audit')}>
             <History size={14} style={{ marginRight: 6 }} /> Аудит
@@ -678,6 +712,251 @@ export default function AdminPage() {
                 Отправить тестовое письмо
               </button>
             </div>
+          </div>
+        )}
+
+        {tab === 'company' && (
+          <div className="card">
+            <h2 className="h3-card" style={{ marginBottom: 8 }}>Реквизиты вашей компании и интеграция DaData</h2>
+            <p style={{ fontSize: 13, color: 'var(--color-ink-muted)', marginBottom: 20 }}>
+              Эти реквизиты автоматически подставляются в подвал сайта, Политику ПДн, Согласие на
+              обработку ПДн, Публичную оферту, счета (ТС-…) и акты (ТСА-…).
+            </p>
+
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setBusy(true);
+                setNotice(null);
+                setError(null);
+                const res = await fetch('/api/admin/platform-settings', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify(company),
+                });
+                const json = await res.json();
+                if (!res.ok) {
+                  setError(json.error ?? 'Ошибка сохранения реквизитов');
+                } else {
+                  setCompany((prev) => ({ ...prev, ...json.settings, dadataApiKey: '' }));
+                  setNotice('Реквизиты компании и ключ DaData сохранены и применены ко всем документам!');
+                }
+                setBusy(false);
+              }}
+              style={{ display: 'grid', gap: 16 }}
+            >
+              <div className="card-frost" style={{ display: 'grid', gap: 10 }}>
+                <div className="field">
+                  <label htmlFor="dadata-key">
+                    API-ключ DaData {company.hasDaDataKey ? '(уже задан — оставьте пустым, чтобы не менять)' : ''}
+                  </label>
+                  <input
+                    id="dadata-key"
+                    className="input"
+                    type="password"
+                    value={company.dadataApiKey}
+                    onChange={(e) => setCompany({ ...company, dadataApiKey: e.target.value })}
+                    placeholder={company.hasDaDataKey ? '••••••••••••••••••••' : 'Вставьте API-ключ из кабинета dadata.ru'}
+                  />
+                </div>
+                <span style={{ fontSize: 12, color: 'var(--color-ink-subtle)' }}>
+                  После сохранения ключа DaData автозаполнение по ИНН заработает и здесь, и на странице создания корпоративной игры <code>/corporate/new</code>.
+                </span>
+              </div>
+
+              <div className="grid-3" style={{ gap: 12, alignItems: 'end' }}>
+                <div className="field">
+                  <label htmlFor="op-inn">ИНН вашей компании / ИП</label>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <input
+                      id="op-inn"
+                      className="input"
+                      value={company.inn}
+                      onChange={(e) => setCompany({ ...company, inn: e.target.value.replace(/\D/g, '') })}
+                      maxLength={12}
+                      placeholder="10 или 12 цифр"
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      disabled={busy}
+                      onClick={async () => {
+                        setBusy(true);
+                        setError(null);
+                        setNotice(null);
+                        const res = await fetch('/api/dadata/party', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ inn: company.inn }),
+                        });
+                        const j = await res.json();
+                        if (!res.ok) {
+                          setError(j.error ?? 'Ошибка поиска по ИНН');
+                        } else if (j.party) {
+                          setCompany((prev) => ({
+                            ...prev,
+                            operatorName: j.party.fullName || j.party.name || prev.operatorName,
+                            kpp: j.party.kpp || prev.kpp,
+                            ogrn: j.party.ogrn || prev.ogrn,
+                            legalAddress: j.party.legalAddress || prev.legalAddress,
+                            signerTitle: j.party.signerTitle || prev.signerTitle,
+                            signerName: j.party.contactName || prev.signerName,
+                          }));
+                          setNotice(`Найдено через DaData: ${j.party.name}`);
+                        }
+                        setBusy(false);
+                      }}
+                    >
+                      <Search size={14} /> По ИНН
+                    </button>
+                  </div>
+                </div>
+                <div className="field">
+                  <label htmlFor="op-kpp">КПП</label>
+                  <input
+                    id="op-kpp"
+                    className="input"
+                    value={company.kpp}
+                    onChange={(e) => setCompany({ ...company, kpp: e.target.value.replace(/\D/g, '') })}
+                    maxLength={9}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="op-ogrn">ОГРН / ОГРНИП</label>
+                  <input
+                    id="op-ogrn"
+                    className="input"
+                    value={company.ogrn}
+                    onChange={(e) => setCompany({ ...company, ogrn: e.target.value.replace(/\D/g, '') })}
+                    maxLength={15}
+                  />
+                </div>
+              </div>
+
+              <div className="field">
+                <label htmlFor="op-name">Полное наименование (ООО / ИП)</label>
+                <input
+                  id="op-name"
+                  className="input"
+                  value={company.operatorName}
+                  onChange={(e) => setCompany({ ...company, operatorName: e.target.value })}
+                  placeholder="ИП Иванов Иван Иванович / ООО «...»"
+                />
+              </div>
+
+              <div className="field">
+                <label htmlFor="op-addr">Юридический адрес</label>
+                <input
+                  id="op-addr"
+                  className="input"
+                  value={company.legalAddress}
+                  onChange={(e) => setCompany({ ...company, legalAddress: e.target.value })}
+                />
+              </div>
+
+              <div className="grid-2" style={{ gap: 12 }}>
+                <div className="field">
+                  <label htmlFor="op-email">Email для обращений и ПДн</label>
+                  <input
+                    id="op-email"
+                    className="input"
+                    type="email"
+                    value={company.contactEmail}
+                    onChange={(e) => setCompany({ ...company, contactEmail: e.target.value })}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="op-phone">Контактный телефон</label>
+                  <input
+                    id="op-phone"
+                    className="input"
+                    value={company.contactPhone}
+                    onChange={(e) => setCompany({ ...company, contactPhone: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <div className="grid-2" style={{ gap: 12 }}>
+                <div className="field">
+                  <label htmlFor="op-bank">Наименование банка</label>
+                  <input
+                    id="op-bank"
+                    className="input"
+                    value={company.bankName}
+                    onChange={(e) => setCompany({ ...company, bankName: e.target.value })}
+                    placeholder="АО «ТБанк»"
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="op-bic">БИК</label>
+                  <input
+                    id="op-bic"
+                    className="input"
+                    value={company.bic}
+                    onChange={(e) => setCompany({ ...company, bic: e.target.value.replace(/\D/g, '') })}
+                    maxLength={9}
+                  />
+                </div>
+              </div>
+
+              <div className="grid-2" style={{ gap: 12 }}>
+                <div className="field">
+                  <label htmlFor="op-acc">Расчётный счёт</label>
+                  <input
+                    id="op-acc"
+                    className="input"
+                    value={company.checkingAccount}
+                    onChange={(e) => setCompany({ ...company, checkingAccount: e.target.value.replace(/\D/g, '') })}
+                    maxLength={20}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="op-corr">Корреспондентский счёт</label>
+                  <input
+                    id="op-corr"
+                    className="input"
+                    value={company.corrAccount}
+                    onChange={(e) => setCompany({ ...company, corrAccount: e.target.value.replace(/\D/g, '') })}
+                    maxLength={20}
+                  />
+                </div>
+              </div>
+
+              <div className="grid-3" style={{ gap: 12 }}>
+                <div className="field">
+                  <label htmlFor="op-vat">Налоговый режим / НДС</label>
+                  <input
+                    id="op-vat"
+                    className="input"
+                    value={company.vatMode}
+                    onChange={(e) => setCompany({ ...company, vatMode: e.target.value })}
+                    placeholder="Без НДС (УСН)"
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="op-signer-title">Должность подписанта</label>
+                  <input
+                    id="op-signer-title"
+                    className="input"
+                    value={company.signerTitle}
+                    onChange={(e) => setCompany({ ...company, signerTitle: e.target.value })}
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="op-signer-name">ФИО подписанта</label>
+                  <input
+                    id="op-signer-name"
+                    className="input"
+                    value={company.signerName}
+                    onChange={(e) => setCompany({ ...company, signerName: e.target.value })}
+                  />
+                </div>
+              </div>
+
+              <button type="submit" className="btn btn-primary" disabled={busy}>
+                Сохранить реквизиты и настройки DaData
+              </button>
+            </form>
           </div>
         )}
 

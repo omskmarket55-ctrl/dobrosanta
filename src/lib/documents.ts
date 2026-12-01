@@ -1,29 +1,51 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from './prisma';
+import { getPlatformSettings } from './settings';
 
 export interface SellerRequisites {
   name: string;
   inn: string;
   kpp: string;
+  ogrn?: string;
   address: string;
   bankName: string;
   bic: string;
   account: string;
   corrAccount: string;
   vatMode: string;
+  signerTitle?: string;
+  signerName?: string;
 }
 
 export function getSellerRequisites(): SellerRequisites {
   return {
-    name: process.env.SELLER_NAME ?? '[Оператор проекта — утверждается до запуска]',
-    inn: process.env.SELLER_INN ?? '0000000000',
-    kpp: process.env.SELLER_KPP ?? '000000000',
-    address: process.env.SELLER_ADDRESS ?? 'Российская Федерация (уточняется оператором)',
-    bankName: process.env.SELLER_BANK_NAME ?? 'АО «ТБанк»',
-    bic: process.env.SELLER_BIC ?? '044525974',
-    account: process.env.SELLER_ACCOUNT ?? '00000000000000000000',
-    corrAccount: process.env.SELLER_CORR_ACCOUNT ?? '30101810145250000974',
+    name: process.env.SELLER_NAME ?? '[Оператор проекта — заполните в Админке]',
+    inn: process.env.SELLER_INN ?? '',
+    kpp: process.env.SELLER_KPP ?? '',
+    address: process.env.SELLER_ADDRESS ?? '',
+    bankName: process.env.SELLER_BANK_NAME ?? '',
+    bic: process.env.SELLER_BIC ?? '',
+    account: process.env.SELLER_ACCOUNT ?? '',
+    corrAccount: process.env.SELLER_CORR_ACCOUNT ?? '',
     vatMode: process.env.SELLER_VAT_MODE ?? 'Уточняется оператором',
+  };
+}
+
+export async function getLiveSellerRequisites(): Promise<SellerRequisites> {
+  const s = await getPlatformSettings();
+  return {
+    name: s.operatorName || '[Оператор проекта — заполните в Админке]',
+    inn: s.inn,
+    kpp: s.kpp,
+    ogrn: s.ogrn,
+    address: s.legalAddress,
+    bankName: s.bankName,
+    bic: s.bic,
+    account: s.checkingAccount,
+    corrAccount: s.corrAccount,
+    vatMode: s.vatMode,
+    signerTitle: s.signerTitle,
+    signerName: s.signerName,
   };
 }
 
@@ -64,6 +86,7 @@ export async function allocateDocumentNumber(
  * Creates (or returns existing) Invoice for a corporate order.
  */
 export async function issueInvoiceForOrder(orderId: string) {
+  const seller = await getLiveSellerRequisites();
   return prisma.$transaction(async (tx) => {
     const existing = await tx.invoice.findFirst({
       where: { orderId, status: { not: 'CANCELLED' } },
@@ -78,8 +101,7 @@ export async function issueInvoiceForOrder(orderId: string) {
     if (!order) throw new Error('Заказ не найден');
 
     const number = await allocateDocumentNumber(tx, 'INVOICE');
-    const dueDate = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000); // 5 business days approx
-    const seller = getSellerRequisites();
+    const dueDate = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
 
     return tx.invoice.create({
       data: {
@@ -105,6 +127,7 @@ export async function issueInvoiceForOrder(orderId: string) {
  * Issues (or returns existing) Act AFTER confirmed payment & game activation.
  */
 export async function issueActForPaidOrder(orderId: string) {
+  const seller = await getLiveSellerRequisites();
   return prisma.$transaction(async (tx) => {
     const existing = await tx.act.findFirst({
       where: { orderId },
@@ -122,7 +145,6 @@ export async function issueActForPaidOrder(orderId: string) {
     }
 
     const number = await allocateDocumentNumber(tx, 'ACT');
-    const seller = getSellerRequisites();
 
     return tx.act.create({
       data: {

@@ -12,6 +12,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     '/charity/reports',
     '/support',
     '/legal/privacy',
+    '/legal/pdn-consent',
     '/legal/terms',
     '/legal/corporate-offer',
     '/legal/charity-offer',

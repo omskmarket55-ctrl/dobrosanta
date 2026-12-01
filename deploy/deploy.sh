@@ -63,14 +63,14 @@ docker compose -f compose.production.yml --env-file .env.production up -d db
 echo "=== 2. Building & starting DobroSanta web container on 127.0.0.1:${PORT} ==="
 docker compose -f compose.production.yml --env-file .env.production up -d --build web
 
-echo "=== 3. Syncing Prisma schema & seeding initial data ==="
+echo "=== 3. Syncing Prisma schema, removing demo data & bootstrapping production ==="
 docker run --rm \
   --network dobrosanta_default \
   --env-file .env.production \
   -v "$APP_DIR:/app" \
   -w /app \
   node:22-alpine \
-  sh -c "npx --yes prisma@6.19.3 db push --skip-generate && mkdir -p /tmp/s && cp -r /app/prisma /app/src /tmp/s/ && cd /tmp/s && npm init -y >/dev/null && npm install --silent @prisma/client@6.19.3 && npx --yes prisma@6.19.3 generate >/dev/null && npx --yes tsx@4.19.3 prisma/seed.ts"
+  sh -c "npx --yes prisma@6.19.3 db push --skip-generate && mkdir -p /tmp/s && cp -r /app/prisma /app/src /tmp/s/ && cd /tmp/s && npm init -y >/dev/null && npm install --silent @prisma/client@6.19.3 && npx --yes prisma@6.19.3 generate >/dev/null && npx --yes tsx@4.19.3 prisma/clean-demo.ts && npx --yes tsx@4.19.3 prisma/seed-prod.ts"
 
 echo "=== 4. Health check ==="
 sleep 2

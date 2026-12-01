@@ -215,9 +215,13 @@ function RegisterForm() {
                     style={{ marginTop: 3 }}
                   />
                   <span>
-                    Даю согласие на обработку персональных данных согласно{' '}
+                    Даю{' '}
+                    <Link href="/legal/pdn-consent" style={{ textDecoration: 'underline', color: 'var(--color-pine)' }}>
+                      согласие на обработку персональных данных
+                    </Link>{' '}
+                    и принимаю{' '}
                     <Link href="/legal/privacy" style={{ textDecoration: 'underline', color: 'var(--color-pine)' }}>
-                      Политике ПДн
+                      Политику конфиденциальности
                     </Link>{' '}
                     *
                   </span>

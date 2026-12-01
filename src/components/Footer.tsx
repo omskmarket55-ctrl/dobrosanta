@@ -1,8 +1,11 @@
 import React from 'react';
 import Link from 'next/link';
 import { Logo } from './Logo';
+import { getPlatformSettings } from '@/lib/settings';
 
-export function Footer() {
+export async function Footer() {
+  const settings = await getPlatformSettings();
+
   return (
     <footer
       style={{
@@ -91,9 +94,10 @@ export function Footer() {
               Документы
             </h4>
             <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 10, fontSize: 14 }}>
-              <li><Link href="/legal/privacy">Политика обработки ПДн</Link></li>
+              <li><Link href="/legal/privacy">Политика конфиденциальности</Link></li>
+              <li><Link href="/legal/pdn-consent">Согласие на обработку ПДн</Link></li>
               <li><Link href="/legal/terms">Пользовательское соглашение</Link></li>
-              <li><Link href="/legal/corporate-offer">Оферта для компаний</Link></li>
+              <li><Link href="/legal/corporate-offer">Публичная оферта (компаниям)</Link></li>
               <li><Link href="/legal/charity-offer">Условия помощи животным</Link></li>
             </ul>
           </div>
@@ -107,10 +111,20 @@ export function Footer() {
             justifyContent: 'space-between',
             gap: 12,
             fontSize: 13,
-            color: 'rgba(250, 248, 243, 0.56)',
+            color: 'rgba(250, 248, 243, 0.58)',
           }}
         >
-          <span>© 2026 ДоброСанта (dobrosanta.ru). Сезон 2026/2027 • 18+</span>
+          <div>
+            © 2026 ДоброСанта (dobrosanta.ru). Сезон 2026/2027 • 18+
+            {settings.operatorName && (
+              <div style={{ fontSize: 12, marginTop: 4, color: 'rgba(250, 248, 243, 0.52)' }}>
+                {settings.operatorName}
+                {settings.inn ? ` · ИНН ${settings.inn}` : ''}
+                {settings.ogrn ? ` · ОГРН(ИП) ${settings.ogrn}` : ''}
+                {settings.contactEmail ? ` · ${settings.contactEmail}` : ''}
+              </div>
+            )}
+          </div>
           <span>Все сроки синхронизированы по серверному времени (МСК)</span>
         </div>
       </div>
