@@ -10,7 +10,7 @@ type Game = {
 type Company = {
   id: string; name: string; inn: string | null; kpp: string | null; legalAddress: string | null;
   docsEmail: string | null; contactName: string | null; contactPhone: string | null; createdAt: string;
-  owner: { email: string; firstName: string; lastName: string }; games: Game[];
+  owner: { email: string | null; login: string | null; firstName: string; lastName: string }; games: Game[];
 };
 const plans: Record<string, string> = { TEAM: 'Команда', BUSINESS: 'Бизнес', UNLIMITED: 'Безлимит' };
 const statuses: Record<string, string> = { DRAFT: 'Черновик', AWAITING_PAYMENT: 'Ожидает активации', OPEN: 'Открыта', LOCKED: 'Регистрация закрыта', DRAWN: 'Жеребьёвка проведена', COMPLETED: 'Завершена', CANCELLED: 'Отменена' };
@@ -39,7 +39,7 @@ export default function AdminCompanies() {
     } catch (e) { setError(e instanceof Error ? e.message : 'Ошибка открытия'); }
     finally { setOpening(false); }
   }
-  const visible = companies.filter(c => `${c.name} ${c.inn} ${c.owner.email} ${c.docsEmail}`.toLowerCase().includes(query.toLowerCase()) && (filter === 'all' || c.games.some(g => termStatus(g) === filter)));
+  const visible = companies.filter(c => `${c.name} ${c.inn} ${c.owner.email ?? c.owner.login ?? ''} ${c.docsEmail}`.toLowerCase().includes(query.toLowerCase()) && (filter === 'all' || c.games.some(g => termStatus(g) === filter)));
   return <div style={{ display: 'grid', gap: 18 }}>
     <h2 className="h3-card">Компании ({companies.length})</h2>
     <p>Тариф и срок действия указаны для каждой корпоративной игры. Продление без оплаты не создаёт выручку или платёжные документы.</p>
@@ -53,7 +53,7 @@ export default function AdminCompanies() {
     {loading ? <p>Загрузка компаний...</p> : visible.length === 0 ? <div className="card">Компании не найдены.</div> : visible.map(c => <div className="card" key={c.id}>
       <h3 className="h3-card">{c.name}</h3>
       <p>ИНН: {c.inn || '—'} • Зарегистрирована: {formatMskDate(c.createdAt)}</p>
-      <p>Организатор: {c.owner.firstName} {c.owner.lastName} · {c.owner.email}</p>
+      <p>Организатор: {c.owner.firstName} {c.owner.lastName} · {c.owner.email ?? c.owner.login ?? 'Контакты не указаны'}</p>
       <p>Для документов: {c.docsEmail || '—'} · {c.contactPhone || 'Телефон не указан'}</p>
       {c.games.length === 0 && <p>Корпоративных игр пока нет.</p>}
       {c.games.map(g => <div key={g.id} style={{ borderTop: '1px solid var(--color-border)', paddingTop: 16, marginTop: 16 }}>
@@ -104,15 +104,6 @@ export function AdminCompanyEditor({ companyId, gameId, onSaved }: { companyId: 
     <fieldset disabled={busy} style={{ border: 0, padding: 0, display: 'grid', gap: 16 }}>
       <div className="grid-2">{companyFields.map(([key, label]) => <label className="field" key={key}>{label}<input className="input" value={company[key] ?? ''} onChange={e => setCompany({ ...company, [key]: e.target.value })} /></label>)}</div>
       <button type="button" className="btn btn-secondary" onClick={() => save('organization')}>Сохранить реквизиты компании</button>
-      <h3 className="h3-card">Настройки игры</h3>
-      <label className="field">Название игры<input className="input" value={game.title} onChange={e => setGame({ ...game, title: e.target.value })} /></label>
-      <label className="field">Приветствие<textarea className="input" value={game.welcomeText ?? ''} onChange={e => setGame({ ...game, welcomeText: e.target.value })} /></label>
-      <div className="grid-2">
-        <label className="field">Формат выдачи<select className="select" value={game.deliveryMode} onChange={e => setGame({ ...game, deliveryMode: e.target.value })}><option value="HYBRID">Гибридный</option><option value="PICKUP_POINT">ПВЗ</option><option value="CORPORATE_OFFLINE">Офис</option></select></label>
-        <label className="field">Домен сотрудников<input className="input" placeholder="company.ru" value={game.allowedEmailDomain ?? ''} onChange={e => setGame({ ...game, allowedEmailDomain: e.target.value })} /></label>
-      </div>
-      <div className="grid-2">{([['registrationEndsAt', 'Окончание регистрации'], ['drawScheduledAt', 'Жеребьёвка']] as const).map(([key, label]) => <label className="field" key={key}>{label} (МСК)<input type="datetime-local" className="input" value={new Date(new Date(game[key]).getTime() + 3 * 3600000).toISOString().slice(0, 16)} onChange={e => { if (e.target.value) setGame({ ...game, [key]: new Date(`${e.target.value}+03:00`).toISOString() }); }} /></label>)}</div>
-      <button type="button" className="btn btn-secondary" onClick={() => save('game')}>Сохранить настройки игры</button>
       <h3 className="h3-card">Предоставить / продлить тариф без оплаты</h3>
       <div className="grid-2"><label className="field">Тариф<select className="select" value={plan} onChange={e => setPlan(e.target.value)}>{Object.entries(plans).map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></label>
         <label className="field">Действует по дату включительно (МСК)<input type="date" className="input" value={until} onChange={e => setUntil(e.target.value)} /></label></div>

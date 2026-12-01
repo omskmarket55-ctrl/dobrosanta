@@ -59,8 +59,10 @@ PORT="${DOBROSANTA_PORT:-3100}"
 
 echo "=== 1. Starting PostgreSQL container ==="
 docker compose -f compose.production.yml --env-file .env.production up -d --wait db
-docker compose -f compose.production.yml --env-file .env.production exec -T db \
-  sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < deploy/company-tariff.sql
+for sql in deploy/company-tariff.sql deploy/corporate-options.sql; do
+  docker compose -f compose.production.yml --env-file .env.production exec -T db \
+    sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$sql"
+done
 
 echo "=== 2. Building & starting DobroSanta web container on 127.0.0.1:${PORT} ==="
 docker compose -f compose.production.yml --env-file .env.production up -d --build web

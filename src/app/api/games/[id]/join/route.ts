@@ -38,6 +38,8 @@ export async function POST(
 
       await requireCorporateTerm(game);
 
+      if (user.corporateOnly && user.corporateOrganizationId !== game.organizationId) throw new AuthError('Используйте отдельный аккаунт для другой компании', 403);
+      if (game.registrationEndsAt <= new Date()) throw new AuthError('Приём заявок закрыт', 409);
       if (game.inviteTokenHash !== tokenHash) {
         throw new AuthError('Приглашение недействительно или было отозвано', 403);
       }
@@ -51,7 +53,7 @@ export async function POST(
       }
 
       if (game.allowedEmailDomain) {
-        const domain = user.email.split('@')[1]?.toLowerCase();
+        const domain = user.email?.split('@')[1]?.toLowerCase();
         if (domain !== game.allowedEmailDomain.toLowerCase()) {
           throw new AuthError(
             `Вступление ограничено корпоративным доменом @${game.allowedEmailDomain}`,

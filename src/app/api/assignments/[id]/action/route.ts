@@ -1,3 +1,4 @@
+import { allowedProviders } from '@/lib/corporate-options';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { MarketplaceProvider } from '@prisma/client';
@@ -165,6 +166,8 @@ export async function POST(
     }
 
     if (payload.action === 'shipped') {
+      const game = await prisma.game.findUniqueOrThrow({ where: { id: assignment.gameId } });
+      if (!allowedProviders(game, process.env.WILDBERRIES_DELEGATION_ENABLED === 'true').includes(payload.provider)) throw new AuthError('Этот способ выдачи отключён для игры', 422);
       if (!['ACCEPTED', 'ORDERED'].includes(assignment.status)) {
         return NextResponse.json(
           { error: 'Сначала подтвердите обязательство («Желание будет исполнено»)' },

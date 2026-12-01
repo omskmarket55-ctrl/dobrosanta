@@ -9,7 +9,7 @@ export async function GET() {
     const companies = await prisma.organization.findMany({
       orderBy: { createdAt: 'desc' },
       include: {
-        owner: { select: { id: true, email: true, firstName: true, lastName: true } },
+        owner: { select: { id: true, email: true, login: true, firstName: true, lastName: true } },
         games: { orderBy: { createdAt: 'desc' }, include: {
           _count: { select: { memberships: { where: { status: 'ACTIVE' } } } },
           orders: { where: { type: 'CORPORATE_PLAN', status: 'PAID', paidAt: { not: null } }, orderBy: { paidAt: 'desc' }, take: 1, select: { paidAt: true } },

@@ -4,6 +4,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { AdminCompanyEditor } from '@/components/AdminCompanies';
+import CompanyGameSettings from '@/components/CompanyGameSettings';
 import QRCode from 'qrcode';
 import {
   Copy,
@@ -42,7 +43,10 @@ interface OrgGameData {
     membershipId: string;
     userId: string;
     name: string;
-    email: string;
+    email: string | null;
+    login: string | null;
+    canResetPassword: boolean;
+    wishId: string | null;
     isOrganizer: boolean;
     wishStatus: string;
     budgetTier: string | null;
@@ -74,7 +78,20 @@ export default function OrgGameDashboardPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [newCredentials, setNewCredentials] = useState<{ login: string; password: string } | null>(null);
+  const [participantBusy, setParticipantBusy] = useState(false);
   const [invoiceLoading, setInvoiceLoading] = useState(false);
+
+  async function participantAction(action: 'delete_wish' | 'reset_password', id: string) {
+    if (!window.confirm(action === 'delete_wish' ? 'Удалить заявку? Сотрудник сможет подать новую. После жеребьёвки удаление недоступно.' : 'Выдать сотруднику новый пароль? Его текущие сеансы будут завершены.')) return;
+    setParticipantBusy(true); setError(null); setNewCredentials(null);
+    try {
+      const r = await fetch(gameApi, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(action === 'delete_wish' ? { action, wishId: id } : { action, membershipId: id }) });
+      const j = await r.json(); if (!r.ok) throw new Error(j.error);
+      if (action === 'reset_password') setNewCredentials({ login: j.login, password: j.password });
+      else { setNotice('Заявка удалена. Сотрудник может подать новую.'); await loadData(); }
+    } catch (e) { setError(e instanceof Error ? e.message : 'Не удалось выполнить действие'); } finally { setParticipantBusy(false); }
+  }
 
   const handleInvoice = async () => {
     setError(null);
@@ -162,10 +179,10 @@ export default function OrgGameDashboardPage() {
 
   const handleExportCsv = () => {
     if (!data) return;
-    const header = ['Участник', 'Email', 'Статус желания', 'Бюджет', 'Статус обмена'];
+    const header = ['Участник', 'Email / логин', 'Статус желания', 'Бюджет', 'Статус обмена'];
     const rows = data.participants.map((p) => [
       p.name,
-      p.email,
+      p.email ?? p.login ?? '',
       WISH_STATUS_LABELS[p.wishStatus] ?? p.wishStatus,
       p.budgetTier ?? '—',
       p.exchangeStatus ? ASSIGNMENT_STATUS_LABELS[p.exchangeStatus] ?? p.exchangeStatus : '—',
@@ -356,6 +373,13 @@ export default function OrgGameDashboardPage() {
           </div>
         </div>
 
+        <CompanyGameSettings api={gameApi} editable={data.access.canEdit && !['DRAWN', 'COMPLETED', 'CANCELLED'].includes(data.game.status)} onSaved={loadData} />
+        {newCredentials && <div className="alert alert-info" style={{ marginBottom: 18 }}><div>
+          <strong>Новый доступ сотрудника — сохраните и передайте лично</strong>
+          <p>Логин: <code>{newCredentials.login}</code></p><p>Новый пароль: <code>{newCredentials.password}</code></p>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setNewCredentials(null)}>Скрыть пароль</button>
+        </div></div>}
+
         {/* Participants Table (no addresses, no pickup secrets!) */}
         <div className="card" style={{ marginBottom: 24 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
@@ -367,7 +391,8 @@ export default function OrgGameDashboardPage() {
               <thead>
                 <tr>
                   <th>Сотрудник</th>
-                  <th>Email</th>
+                  <th>Email / логин</th>
+                  {data.access.canEdit && <th>Действия</th>}
                   <th>Желание</th>
                   <th>Диапазон</th>
                   <th>Этап обмена</th>
@@ -379,7 +404,11 @@ export default function OrgGameDashboardPage() {
                     <td>
                       <strong>{p.name}</strong> {p.isOrganizer && <span className="badge badge-gold">Организатор</span>}
                     </td>
-                    <td>{p.email}</td>
+                    <td>{p.email ?? p.login ?? 'Не указан'}</td>
+                    {data.access.canEdit && <td><div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                      {p.wishId && !['DRAWN', 'COMPLETED', 'CANCELLED'].includes(data.game.status) && <button type="button" className="btn btn-secondary btn-sm" disabled={participantBusy} onClick={() => participantAction('delete_wish', p.wishId!)}>Удалить заявку</button>}
+                      {p.canResetPassword && <button type="button" className="btn btn-secondary btn-sm" disabled={participantBusy} onClick={() => participantAction('reset_password', p.membershipId)}>Сбросить пароль</button>}
+                    </div></td>}
                     <td>{WISH_STATUS_LABELS[p.wishStatus] ?? p.wishStatus}</td>
                     <td>{p.budgetTier ?? '—'}</td>
                     <td>{p.exchangeStatus ? ASSIGNMENT_STATUS_LABELS[p.exchangeStatus] ?? p.exchangeStatus : '—'}</td>

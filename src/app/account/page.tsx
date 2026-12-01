@@ -1,5 +1,6 @@
 'use client';
 
+import { PROVIDER_NAMES } from '@/lib/corporate-options';
 import React, { useEffect, useState, useCallback, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -29,8 +30,10 @@ import { GiftBoxReveal, ConfettiBurst } from '@/components/GiftBoxReveal';
 interface MePayload {
   user: {
     id: string;
-    email: string;
-    phone: string;
+    email: string | null;
+    phone: string | null;
+    login: string | null;
+    corporateOnly: boolean;
     firstName: string;
     lastName: string;
     middleName: string | null;
@@ -85,6 +88,8 @@ interface DashboardPayload {
     title: string;
     welcomeText: string | null;
     deliveryMode: string;
+    allowedProviders: string[];
+    officeAddress: string | null;
     registrationEndsAt: string;
     drawScheduledAt: string;
   };
@@ -213,7 +218,7 @@ function AccountContent() {
     if (!selectedGameId) {
       if (data.memberships.length > 0) {
         setSelectedGameId(data.memberships[0].gameId);
-      } else {
+      } else if (!data.user.corporateOnly) {
         const statsRes = await fetch('/api/public/stats');
         const stats = await statsRes.json();
         if (stats.publicGame?.id) {
@@ -230,6 +235,7 @@ function AccountContent() {
       if (!res.ok) return;
       const data = (await res.json()) as DashboardPayload;
       setDashboard(data);
+      setShipForm(prev => ({ ...prev, provider: data.giving?.wish.pickupPoint?.provider ?? data.game.allowedProviders[0] }));
 
       if (data.giving && data.giving.status !== 'ASSIGNED') {
         setBoxOpened(true);
@@ -245,7 +251,7 @@ function AccountContent() {
           link1: data.myWish.productLinks[0] ?? '',
           city: data.myWish.pickupPoint?.city ?? '',
           region: data.myWish.pickupPoint?.region ?? '',
-          provider: data.myWish.pickupPoint?.provider ?? 'OZON',
+          provider: data.myWish.pickupPoint?.provider ?? data.game.allowedProviders[0],
           address: data.myWish.pickupPoint?.address ?? '',
           externalId: data.myWish.pickupPoint?.externalId ?? '',
           altAddress: data.myWish.pickupPoint?.altAddress ?? '',
@@ -254,7 +260,11 @@ function AccountContent() {
         const preselected = data.budgetTiers.find((t) => t.slug === requestedTierSlug);
         setWishForm((prev) => ({
           ...prev,
-          budgetTierId: preselected?.id ?? (prev.budgetTierId || data.budgetTiers[0].id),
+          budgetTierId: preselected?.id ?? data.budgetTiers[0].id,
+          provider: data.game.allowedProviders[0],
+          city: data.game.allowedProviders[0] === 'CORPORATE_OFFLINE' ? 'Офис' : '',
+          region: data.game.allowedProviders[0] === 'CORPORATE_OFFLINE' ? 'Компания' : '',
+          address: data.game.allowedProviders[0] === 'CORPORATE_OFFLINE' ? data.game.officeAddress || 'Офис компании' : '',
         }));
       }
     },
@@ -286,7 +296,7 @@ function AccountContent() {
         dislikes: wishForm.dislikes,
         productLinks,
         saveAsDraft,
-        pickupPoint: wishForm.address
+        pickupPoint: wishForm.address || wishForm.provider === 'CORPORATE_OFFLINE'
           ? {
               city: wishForm.city,
               region: wishForm.region,
@@ -351,7 +361,8 @@ function AccountContent() {
     );
   }
 
-  const isVerified = Boolean(me.user.emailVerifiedAt && me.user.phoneVerifiedAt);
+  const isVerified = dashboard?.game.type === 'CORPORATE' || Boolean(me.user.emailVerifiedAt && me.user.phoneVerifiedAt);
+  const canOwnCompanies = !me.user.corporateOnly && (me.user.role !== 'USER' || me.organizations.length > 0 || !me.memberships.some(m => m.game.type === 'CORPORATE' && !m.isOrganizer));
 
   // Compute progress step 1..5
   let progressStep = 1;
@@ -420,7 +431,7 @@ function AccountContent() {
           </div>
         </div>
 
-        {!isVerified && (
+        {!isVerified && !me.user.corporateOnly && (
           <div className="alert alert-warning" style={{ marginBottom: 20, flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
               <AlertCircle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
@@ -511,6 +522,7 @@ function AccountContent() {
             <Bell size={15} style={{ marginRight: 6, verticalAlign: '-2px' }} />
             Уведомления ({me.notifications.length})
           </button>
+          {canOwnCompanies && <>
           <button
             type="button"
             className={`tab-btn ${tab === 'corporate' ? 'tab-btn-active' : ''}`}
@@ -519,6 +531,7 @@ function AccountContent() {
             <Building2 size={15} style={{ marginRight: 6, verticalAlign: '-2px' }} />
             Мои компании ({me.organizations.length})
           </button>
+          </>}
           <button
             type="button"
             className={`tab-btn ${tab === 'donations' ? 'tab-btn-active' : ''}`}
@@ -747,6 +760,7 @@ function AccountContent() {
 
                   {wizardStep === 3 && (
                     <div style={{ display: 'grid', gap: 14 }}>
+                      {wishForm.provider !== 'CORPORATE_OFFLINE' && <>
                       <div className="grid-2" style={{ gap: 12 }}>
                         <div className="field">
                           <label htmlFor="pvz-city">Город *</label>
@@ -770,27 +784,21 @@ function AccountContent() {
                         </div>
                       </div>
 
+                      </>}
                       <div className="field">
                         <label htmlFor="pvz-provider">Маркетплейс / способ получения *</label>
                         <select
                           id="pvz-provider"
                           className="select"
                           value={wishForm.provider}
-                          onChange={(e) => setWishForm({ ...wishForm, provider: e.target.value })}
+                          onChange={(e) => setWishForm({ ...wishForm, provider: e.target.value, ...(e.target.value === 'CORPORATE_OFFLINE' ? { city: 'Офис', region: 'Компания', address: dashboard.game.officeAddress || 'Офис компании' } : { city: '', region: '', address: '' }) })}
                         >
-                          <option value="OZON">Ozon (рекомендуется)</option>
-                          <option value="YANDEX_MARKET">Яндекс Маркет</option>
-                          {dashboard.game.type === 'CORPORATE' && (
-                            <option value="CORPORATE_OFFLINE">Корпоративный обмен в офисе</option>
-                          )}
-                          <option value="WILDBERRIES" disabled>
-                            Wildberries (отключено до сквозного теста выдачи)
-                          </option>
+                          {dashboard.game.allowedProviders.map(p => <option key={p} value={p}>{PROVIDER_NAMES[p]}</option>)}
                         </select>
                       </div>
 
                       <div className="field">
-                        <label htmlFor="pvz-address">Точный адрес ПВЗ *</label>
+                        <label htmlFor="pvz-address">{wishForm.provider === 'CORPORATE_OFFLINE' ? 'Место получения в офисе' : 'Точный адрес ПВЗ *'}</label>
                         <input
                           id="pvz-address"
                           className="input"
@@ -800,6 +808,7 @@ function AccountContent() {
                         />
                       </div>
 
+                      {wishForm.provider !== 'CORPORATE_OFFLINE' && <>
                       <div className="field">
                         <label htmlFor="pvz-alt">Альтернативный ПВЗ (необязательно)</label>
                         <input
@@ -811,6 +820,7 @@ function AccountContent() {
                         />
                       </div>
 
+                      </>}
                       <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                         <button type="button" className="btn btn-secondary btn-sm" onClick={() => setWizardStep(2)}>
                           Назад
@@ -986,9 +996,7 @@ function AccountContent() {
                             value={shipForm.provider}
                             onChange={(e) => setShipForm({ ...shipForm, provider: e.target.value })}
                           >
-                            <option value="OZON">Ozon</option>
-                            <option value="YANDEX_MARKET">Яндекс Маркет</option>
-                            <option value="CORPORATE_OFFLINE">Офлайн в офисе</option>
+                            {dashboard.game.allowedProviders.map(p => <option key={p} value={p}>{PROVIDER_NAMES[p]}</option>)}
                           </select>
                           <input
                             className="input"
@@ -1179,7 +1187,7 @@ function AccountContent() {
         )}
 
         {/* TAB 3: CORPORATE */}
-        {tab === 'corporate' && (
+        {canOwnCompanies && tab === 'corporate' && (
           <div style={{ display: 'grid', gap: 16 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h2 className="h3-card">Ваши корпоративные игры</h2>

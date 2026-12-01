@@ -5,7 +5,7 @@ import { verifyPassword } from '@/lib/crypto';
 import { createSession, normalizeEmail } from '@/lib/auth';
 
 const loginSchema = z.object({
-  email: z.string().email('Введите корректный email'),
+  email: z.string().trim().min(3, 'Введите email или логин').max(254),
   password: z.string().min(1, 'Введите пароль'),
 });
 
@@ -21,10 +21,10 @@ export async function POST(req: NextRequest) {
     }
 
     const email = normalizeEmail(parsed.data.email);
-    const user = await prisma.user.findUnique({ where: { email } });
+    const user = await prisma.user.findUnique({ where: email.includes('@') ? { email } : { login: email } });
 
     if (!user || !verifyPassword(parsed.data.password, user.passwordHash)) {
-      return NextResponse.json({ error: 'Неверный email или пароль' }, { status: 401 });
+      return NextResponse.json({ error: 'Неверный email, логин или пароль' }, { status: 401 });
     }
 
     if (user.status === 'BANNED') {

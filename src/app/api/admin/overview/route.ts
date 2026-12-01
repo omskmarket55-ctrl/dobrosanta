@@ -70,7 +70,7 @@ export async function GET() {
       prisma.auditLog.findMany({
         orderBy: { createdAt: 'desc' },
         take: 30,
-        include: { actor: { select: { email: true, role: true } } },
+        include: { actor: { select: { email: true, login: true, role: true } } },
       }),
     ]);
 

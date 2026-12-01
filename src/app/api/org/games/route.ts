@@ -53,6 +53,7 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const user = await requireUser();
+    if (user.corporateOnly) throw new AuthError('Корпоративный сотрудник не может регистрировать компании', 403);
     const body = await req.json();
     const parsed = createCorpSchema.safeParse(body);
     if (!parsed.success) {

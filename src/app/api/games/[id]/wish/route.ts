@@ -1,3 +1,4 @@
+import { allowedProviders } from '@/lib/corporate-options';
 import { requireCorporateTerm } from '@/lib/corporate-access';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -15,12 +16,18 @@ const wishSchema = z.object({
   saveAsDraft: z.boolean().optional().default(false),
   pickupPoint: z
     .object({
-      city: z.string().trim().min(2, 'Укажите город').max(100),
-      region: z.string().trim().min(2, 'Укажите регион').max(100),
+      city: z.string().trim().max(100),
+      region: z.string().trim().max(100),
       provider: z.enum(['OZON', 'YANDEX_MARKET', 'WILDBERRIES', 'CORPORATE_OFFLINE']),
-      address: z.string().trim().min(5, 'Укажите точный адрес ПВЗ или способ получения').max(300),
+      address: z.string().trim().max(300),
       externalId: z.string().trim().max(120).optional().default(''),
       altAddress: z.string().trim().max(300).optional().default(''),
+    }).superRefine((point, ctx) => {
+      if (point.provider !== 'CORPORATE_OFFLINE') {
+        if (point.city.length < 2) ctx.addIssue({ code: 'custom', path: ['city'], message: 'Укажите город' });
+        if (point.region.length < 2) ctx.addIssue({ code: 'custom', path: ['region'], message: 'Укажите регион' });
+        if (point.address.length < 5) ctx.addIssue({ code: 'custom', path: ['address'], message: 'Укажите точный адрес ПВЗ' });
+      }
     })
     .optional(),
 });
@@ -46,6 +53,7 @@ export async function POST(
       return NextResponse.json({ error: 'Игра не найдена' }, { status: 404 });
     }
 
+    if (game.type === 'PUBLIC' && user.corporateOnly) throw new AuthError('Этот аккаунт предназначен только для закрытой игры компании', 403);
     await requireCorporateTerm(game);
     if (game.status !== 'OPEN' || new Date() > game.registrationEndsAt) {
       return NextResponse.json(
@@ -56,19 +64,14 @@ export async function POST(
 
     const data = parsed.data;
 
-    // Enforce Wildberries delegation flag per Section 06 & 19
-    if (
-      data.pickupPoint?.provider === 'WILDBERRIES' &&
-      process.env.WILDBERRIES_DELEGATION_ENABLED !== 'true'
-    ) {
-      return NextResponse.json(
-        {
-          error:
-            'Выдача через Wildberries временно отключена до завершения сквозного теста передачи заказа. Пожалуйста, выберите Ozon или Яндекс Маркет.',
-        },
-        { status: 422 },
-      );
+    const providers = allowedProviders(game, process.env.WILDBERRIES_DELEGATION_ENABLED === 'true');
+    if (!data.pickupPoint && providers.length === 1 && providers[0] === 'CORPORATE_OFFLINE') {
+      data.pickupPoint = { city: 'Офис', region: 'Компания', provider: 'CORPORATE_OFFLINE', address: game.officeAddress || 'Офис компании', externalId: '', altAddress: '' };
     }
+    if (data.pickupPoint?.provider === 'CORPORATE_OFFLINE') {
+      data.pickupPoint.city ||= 'Офис'; data.pickupPoint.region ||= 'Компания'; data.pickupPoint.address ||= game.officeAddress || 'Офис компании';
+    }
+    if (data.pickupPoint && !providers.includes(data.pickupPoint.provider)) throw new AuthError('Этот способ выдачи отключён для игры', 422);
 
     // Verify tier belongs to season & game
     const tier = await prisma.budgetTier.findFirst({
@@ -106,21 +109,27 @@ export async function POST(
       return NextResponse.json({ error: 'Ваш доступ к этой игре ограничен' }, { status: 403 });
     }
 
-    const hasPickup = Boolean(data.pickupPoint && data.pickupPoint.address.length >= 5);
+    const hasPickup = Boolean(data.pickupPoint && (data.pickupPoint.provider === 'CORPORATE_OFFLINE' || data.pickupPoint.address.length >= 5));
     const isVerified = Boolean(user.emailVerifiedAt && user.phoneVerifiedAt);
 
     // Per Section 03 & T01: Draft without pickup point or without verified contacts stays DRAFT
     const targetStatus =
-      data.saveAsDraft || (game.type === 'PUBLIC' && (!hasPickup || !isVerified))
+      data.saveAsDraft || !hasPickup || (game.type === 'PUBLIC' && !isVerified)
         ? 'DRAFT'
         : 'ACTIVE';
 
     const wish = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${gameId}))`;
+      await tx.$queryRaw`SELECT id FROM "Game" WHERE id = ${gameId} FOR UPDATE`;
+      const current = await tx.game.findUniqueOrThrow({ where: { id: gameId } });
+      if (current.status !== 'OPEN' || current.registrationEndsAt <= new Date()) throw new AuthError('Приём заявок закрыт', 409);
+      if (current.allowedTierSlugs.length && !current.allowedTierSlugs.includes(tier.slug)) throw new AuthError('Бюджет отключён для игры', 422);
+      if (data.pickupPoint && !allowedProviders(current, process.env.WILDBERRIES_DELEGATION_ENABLED === 'true').includes(data.pickupPoint.provider)) throw new AuthError('Способ выдачи отключён для игры', 422);
       const existing = await tx.wish.findUnique({
         where: { gameId_userId: { gameId: game.id, userId: user.id } },
       });
 
-      if (existing && !['DRAFT', 'ACTIVE', 'PENDING_REVIEW'].includes(existing.status)) {
+      if (existing && !['DRAFT', 'ACTIVE', 'PENDING_REVIEW', 'CANCELLED'].includes(existing.status)) {
         throw new AuthError('Желание уже зафиксировано и не может быть изменено', 409);
       }
 
@@ -187,7 +196,7 @@ export async function POST(
       wish,
       notice:
         targetStatus === 'DRAFT'
-          ? 'Сохранено как черновик. Для допуска к жеребьёвке подтвердите контакты и укажите пункт выдачи.'
+          ? (game.type === 'CORPORATE' ? 'Черновик сохранён. Укажите способ получения подарка.' : 'Сохранено как черновик. Для допуска к жеребьёвке подтвердите контакты и укажите пункт выдачи.')
           : 'Желание сохранено и участвует в жеребьёвке!',
     });
   } catch (error) {

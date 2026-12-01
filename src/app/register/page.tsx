@@ -10,6 +10,8 @@ function RegisterForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextUrl = localReturnPath(searchParams.get('next'), '');
+  const inviteToken = nextUrl.match(/^\/join\/([a-zA-Z0-9_-]+)$/)?.[1];
+  const [corporateResult, setCorporateResult] = useState<{ login: string; gameId: string } | null>(null);
   const isCorporate = nextUrl.startsWith('/corporate/new');
   const tierSlug = searchParams.get('tier');
 
@@ -37,16 +39,17 @@ function RegisterForm() {
     setError(null);
     setLoading(true);
     try {
-      const res = await fetch('/api/auth/register', {
+      const res = await fetch(inviteToken ? '/api/auth/register-corporate' : '/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, ...(inviteToken ? { inviteToken } : {}) }),
       });
       const data = await res.json();
       if (!res.ok) {
         setError(data.error ?? 'Ошибка регистрации');
         return;
       }
+      if (inviteToken) { setCorporateResult(data); return; }
       if (data.sandboxOtpCode) {
         setSandboxHint(data.sandboxOtpCode);
       }
@@ -103,11 +106,11 @@ function RegisterForm() {
               <Gift size={26} color="#174D3D" />
             </div>
             <h1 className="h2-section" style={{ fontSize: '1.85rem' }}>
-              {step === 'form' ? (isCorporate ? 'Регистрация организатора компании' : 'Регистрация участника') : 'Подтверждение контактов'}
+              {corporateResult ? 'Участие в игре компании' : step === 'form' ? (inviteToken ? 'Участие в закрытой игре компании' : isCorporate ? 'Регистрация организатора компании' : 'Регистрация участника') : 'Подтверждение контактов'}
             </h1>
             <p style={{ fontSize: 14, color: 'var(--color-ink-muted)', marginTop: 6 }}>
               {step === 'form'
-                ? (isCorporate ? 'Создайте аккаунт организатора. Затем сохраните компанию и выставьте счёт в личном кабинете.' : 'Создайте личный кабинет, чтобы загадать новогоднее желание или присоединиться к игре.')
+                ? (inviteToken ? 'Телефон и email необязательны. Подтверждение контактов для закрытой игры не требуется.' : isCorporate ? 'Создайте аккаунт организатора. Затем сохраните компанию и выставьте счёт в личном кабинете.' : 'Создайте личный кабинет, чтобы загадать новогоднее желание или присоединиться к игре.')
                 : 'Введите 6-значный код для допуска к жеребьёвке.'}
             </p>
           </div>
@@ -119,7 +122,12 @@ function RegisterForm() {
             </div>
           )}
 
-          {step === 'form' ? (
+          {corporateResult ? <div className="card-frost" style={{ display: 'grid', gap: 16 }}>
+            <strong>Вы зарегистрированы в игре компании</strong>
+            <p>Ваш логин для повторного входа: <strong>{corporateResult.login}</strong></p>
+            <p>Используйте выбранный при регистрации пароль. Если забудете его, организатор компании сможет выдать новый.</p>
+            <button type="button" className="btn btn-primary" onClick={() => router.push(`/account?gameId=${corporateResult.gameId}`)}>Перейти к игре</button>
+          </div> : step === 'form' ? (
             <form onSubmit={handleSubmit} style={{ display: 'grid', gap: 16 }}>
               <div className="grid-2" style={{ gap: 12 }}>
                 <div className="field">
@@ -159,11 +167,11 @@ function RegisterForm() {
 
               <div className="grid-2" style={{ gap: 12 }}>
                 <div className="field">
-                  <label htmlFor="reg-phone">Телефон +7 *</label>
+                  <label htmlFor="reg-phone">Телефон +7 {inviteToken ? '(необязательно)' : '*'}</label>
                   <input
                     id="reg-phone"
                     className="input"
-                    required
+                    required={!inviteToken}
                     type="tel"
                     value={form.phone}
                     onChange={(e) => setForm({ ...form, phone: e.target.value })}
@@ -171,11 +179,11 @@ function RegisterForm() {
                   />
                 </div>
                 <div className="field">
-                  <label htmlFor="reg-email">Email *</label>
+                  <label htmlFor="reg-email">Email {inviteToken ? '(необязательно)' : '*'}</label>
                   <input
                     id="reg-email"
                     className="input"
-                    required
+                    required={!inviteToken}
                     type="email"
                     value={form.email}
                     onChange={(e) => setForm({ ...form, email: e.target.value })}

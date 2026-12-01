@@ -7,6 +7,7 @@ import { sendMail } from '@/lib/mailer';
 export async function POST() {
   try {
     const user = await requireUser();
+    if (user.corporateOnly || !user.email) throw new AuthError('Для корпоративного аккаунта подтверждение контактов не требуется', 400);
     if (user.emailVerifiedAt && user.phoneVerifiedAt) {
       return NextResponse.json({ alreadyVerified: true });
     }

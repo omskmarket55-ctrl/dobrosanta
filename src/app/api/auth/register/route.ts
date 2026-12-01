@@ -115,7 +115,7 @@ export async function POST(req: NextRequest) {
     await createSession(user.id, req.headers.get('user-agent') ?? undefined);
 
     await sendMail({
-      to: user.email,
+      to: email,
       subject: 'ДоброСанта — код подтверждения регистрации',
       text: `Здравствуйте, ${user.firstName}!\n\nВаш код подтверждения в ДоброСанте: ${otpCode}\nКод действителен 15 минут.`,
     });

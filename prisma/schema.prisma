@@ -27,8 +27,11 @@ enum UserStatus {
 
 model User {
   id              String     @id @default(uuid())
-  email           String     @unique
-  phone           String     @unique
+  email           String?    @unique
+  phone           String?    @unique
+  login           String?    @unique
+  corporateOnly   Boolean    @default(false)
+  corporateOrganizationId String?
   passwordHash    String
   firstName       String
   lastName        String
@@ -197,6 +200,8 @@ model Game {
   welcomeText         String?
   theme               String       @default("pine")
   deliveryMode        DeliveryMode @default(PICKUP_POINT)
+  allowedProviders    MarketplaceProvider[] @default([])
+  officeAddress       String?
   allowedTierSlugs    String[]     // Empty or all 3 slugs
   maxParticipants     Int?         // null = unlimited
   planCodeSnapshot    String?      // TEAM | BUSINESS | UNLIMITED

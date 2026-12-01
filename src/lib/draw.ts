@@ -101,7 +101,7 @@ export async function previewGameDraw(gameId: string) {
   });
   if (!game) throw new Error('Игра не найдена');
 
-  const eligibleWishes = await findEligibleWishes(gameId, game.type === 'PUBLIC');
+  const eligibleWishes = await findEligibleWishes(gameId, game.type === 'PUBLIC', game.type === 'PUBLIC' || game.deliveryMode === 'PICKUP_POINT');
   const countsByTier = new Map<string, number>();
   for (const w of eligibleWishes) {
     countsByTier.set(w.budgetTierId, (countsByTier.get(w.budgetTierId) ?? 0) + 1);
@@ -130,7 +130,7 @@ export async function previewGameDraw(gameId: string) {
   };
 }
 
-export async function findEligibleWishes(gameId: string, requireVerifiedAndPickup: boolean) {
+export async function findEligibleWishes(gameId: string, requireVerifiedAndPickup: boolean, requirePickup = requireVerifiedAndPickup) {
   const wishes = await prisma.wish.findMany({
     where: {
       gameId,
@@ -147,7 +147,7 @@ export async function findEligibleWishes(gameId: string, requireVerifiedAndPicku
       membership: {
         status: 'ACTIVE',
       },
-      ...(requireVerifiedAndPickup
+      ...(requirePickup
         ? {
             pickupPoint: {
               is: {
@@ -189,6 +189,8 @@ export async function executeGameDraw(gameId: string, actorId?: string) {
 
   return prisma.$transaction(
     async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${gameId}))`;
+      await tx.$queryRaw`SELECT id FROM "Game" WHERE id = ${gameId} FOR UPDATE`;
       // Lock the game row inside transaction
       const game = await tx.game.findUnique({
         where: { id: gameId },

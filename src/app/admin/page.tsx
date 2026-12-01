@@ -90,7 +90,7 @@ interface AdminData {
     entity: string;
     entityId: string;
     createdAt: string;
-    actor: { email: string; role: string } | null;
+    actor: { email: string | null; login: string | null; role: string } | null;
   }>;
 }
 
@@ -1044,7 +1044,7 @@ export default function AdminPage() {
                       <td>{formatMskDate(log.createdAt)}</td>
                       <td><strong>{log.action}</strong></td>
                       <td>{log.entity} ({log.entityId.slice(0, 8)})</td>
-                      <td>{log.actor ? `${log.actor.email} (${log.actor.role})` : 'system'}</td>
+                      <td>{log.actor ? `${log.actor.email ?? log.actor.login ?? 'Без контактов'} (${log.actor.role})` : 'system'}</td>
                       <td>{log.metadata?.reason ?? log.metadata?.mode ?? '—'}{log.metadata?.withoutPayment && ' · без оплаты'}</td>
                     </tr>
                   ))}

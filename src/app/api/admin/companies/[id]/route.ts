@@ -1,3 +1,4 @@
+import { allowedProviders } from '@/lib/corporate-options';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
@@ -61,7 +62,9 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
       } else {
         if (['DRAWN', 'COMPLETED', 'CANCELLED'].includes(game.status)) throw new AuthError('Настройки игры зафиксированы после жеребьёвки или закрытия', 409);
         if (new Date(p.drawScheduledAt) < new Date(p.registrationEndsAt)) throw new AuthError('Жеребьёвка не может быть раньше окончания регистрации', 422);
-        const after = { title: p.title, welcomeText: p.welcomeText, deliveryMode: p.deliveryMode, allowedEmailDomain: p.allowedEmailDomain || null,
+        const providers = game.deliveryMode === p.deliveryMode ? allowedProviders(game) : allowedProviders({ ...game, deliveryMode: p.deliveryMode, allowedProviders: [] });
+        if (await tx.wish.count({ where: { gameId: game.id, status: { in: ['ACTIVE', 'LOCKED'] }, pickupPoint: { is: { provider: { notIn: providers as ('OZON' | 'YANDEX_MARKET' | 'WILDBERRIES' | 'CORPORATE_OFFLINE')[] } } } } })) throw new AuthError('Есть заявки с отключаемым способом выдачи. Сначала измените или удалите эти заявки.', 409);
+        const after = { allowedProviders: providers as ('OZON' | 'YANDEX_MARKET' | 'WILDBERRIES' | 'CORPORATE_OFFLINE')[], title: p.title, welcomeText: p.welcomeText, deliveryMode: p.deliveryMode, allowedEmailDomain: p.allowedEmailDomain || null,
           registrationEndsAt: new Date(p.registrationEndsAt), drawScheduledAt: new Date(p.drawScheduledAt), inviteExpiresAt: new Date(p.registrationEndsAt) };
         await tx.game.update({ where: { id: game.id }, data: after });
         await tx.auditLog.create({ data: { actorId: staff.id, action: 'ADMIN_COMPANY_GAME_UPDATED', entity: 'Game', entityId: game.id,

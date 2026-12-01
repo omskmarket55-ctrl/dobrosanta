@@ -74,15 +74,15 @@ function LoginForm() {
 
           <form onSubmit={handleSubmit} style={{ display: 'grid', gap: 16 }}>
             <div className="field">
-              <label htmlFor="login-email">Email</label>
+              <label htmlFor="login-email">Email или логин</label>
               <input
                 id="login-email"
                 className="input"
-                type="email"
+                type="text"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.ru"
+                placeholder="Email или выданный логин"
               />
             </div>
 

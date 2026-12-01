@@ -9,7 +9,9 @@ export default async function CorporateNewPage({
   searchParams: Promise<{ plan?: string }>;
 }) {
   const { plan } = await searchParams;
-  if (!(await getCurrentUser())) {
+  const user = await getCurrentUser();
+  if (user?.corporateOnly) redirect('/account');
+  if (!user) {
     const next = `/corporate/new${plan ? `?plan=${encodeURIComponent(plan)}` : ''}`;
     redirect(`/register?next=${encodeURIComponent(next)}`);
   }

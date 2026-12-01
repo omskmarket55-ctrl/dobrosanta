@@ -1,3 +1,4 @@
+import { allowedProviders } from '@/lib/corporate-options';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { AuthError, requireUser } from '@/lib/auth';
@@ -40,7 +41,7 @@ export async function GET(
     });
 
     // Tenant isolation for corporate games (T07)
-    if (game.type === 'CORPORATE' && !membership) {
+    if (game.type === 'CORPORATE' && (!membership || membership.status === 'REMOVED')) {
       return NextResponse.json({ error: 'Нет доступа к этой корпоративной игре' }, { status: 403 });
     }
 
@@ -110,6 +111,8 @@ export async function GET(
         title: game.title,
         welcomeText: game.welcomeText,
         deliveryMode: game.deliveryMode,
+        allowedProviders: allowedProviders(game, process.env.WILDBERRIES_DELEGATION_ENABLED === 'true'),
+        officeAddress: game.officeAddress,
         allowedTierSlugs: game.allowedTierSlugs,
         registrationEndsAt: game.registrationEndsAt.toISOString(),
         drawScheduledAt: game.drawScheduledAt.toISOString(),
