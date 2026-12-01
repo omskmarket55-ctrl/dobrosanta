@@ -1,3 +1,4 @@
+import { pageMetadata } from '@/lib/seo';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
@@ -199,9 +200,8 @@ export async function generateMetadata({
   const { slug } = await params;
   const settings = await getPlatformSettings();
   const doc = buildDocs(settings)[slug];
-  return {
-    title: doc?.title ?? 'Правовой документ',
-  };
+  if (!doc) notFound();
+  return pageMetadata(`/legal/${slug}`, doc.title, `${doc.title} сервиса ДоброСанта. Условия использования, права участников, порядок обработки данных и реквизиты оператора.`);
 }
 
 export default async function LegalDocPage({

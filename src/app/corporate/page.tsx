@@ -1,13 +1,13 @@
+import { PageStructuredData, StructuredData } from '@/components/StructuredData';
+import { absoluteUrl, ORGANIZATION_ID } from '@/lib/seo';
+import { pageMetadata } from '@/lib/seo';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Building2, Users, FileText, ShieldCheck, ArrowRight, CheckCircle2 } from 'lucide-react';
 import { prisma } from '@/lib/prisma';
 import { formatRubles } from '@/lib/format';
 
-export const metadata: Metadata = {
-  title: 'Для компаний — Корпоративный Тайный Санта',
-  description: 'Закрытая новогодняя игра для вашей команды: разовый платёж от 799 ₽, счёт и акт для юрлиц, автоматическая жеребьёвка.',
-};
+export const metadata: Metadata = pageMetadata('/corporate', 'Тайный Санта для коллег и компаний', 'Организуйте корпоративного Тайного Санту: закрытая игра, приглашения сотрудников, бюджеты подарков, офис или ПВЗ, настройки жеребьёвки. Тариф на 30 дней.');
 
 export const dynamic = 'force-dynamic';
 
@@ -20,16 +20,19 @@ export default async function CorporatePage() {
   return (
     <div className="section">
       <div className="container">
+        <PageStructuredData path="/corporate" title="Тайный Санта для коллег и компаний" description="Закрытая корпоративная игра с бюджетами, приглашениями и настройками выдачи подарков" breadcrumbs={[{ name: 'Главная', path: '/' }, { name: 'Для компаний', path: '/corporate' }]} />
+        <StructuredData data={{ '@context': 'https://schema.org', '@type': 'Service', name: 'Корпоративный Тайный Санта', serviceType: 'Организация закрытой игры по обмену подарками', url: absoluteUrl('/corporate'), provider: { '@id': ORGANIZATION_ID }, offers: plans.map(plan => ({ '@type': 'Offer', name: plan.name, description: `${plan.description} Доступ к игре на 30 дней после оплаты.`, price: plan.priceKopecks / 100, priceCurrency: 'RUB', url: absoluteUrl(`/corporate/new?plan=${plan.code}`) })) }} />
         <div className="grid-2" style={{ alignItems: 'center', gap: 40, marginBottom: 56 }}>
           <div>
-            <span className="eyebrow">Для команд и компаний • Разовый платёж</span>
+            <span className="eyebrow">Для команд и компаний • Доступ на 30 дней</span>
             <h1 className="h1-hero" style={{ marginBottom: 16 }}>
               Закрытый Тайный Санта для вашей команды
             </h1>
             <p className="lead" style={{ marginBottom: 24 }}>
               Изолированное корпоративное пространство, персональная ссылка-приглашение и QR-код,
               оплата картой Т-Банка или безналичный счёт для юрлиц с актом оказанных услуг.
-              Сотрудники участвуют бесплатно.
+              Сначала сохраните компанию, затем выставьте счёт в кабинете.
+              Сотрудники участвуют бесплатно по приглашению. Телефон и email для участия не обязательны.
             </p>
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
               <Link href="/corporate/new" className="btn btn-primary">
@@ -52,13 +55,16 @@ export default async function CorporatePage() {
           >
             <img
               src="/images/corporate-exchange.jpg"
+              width={1376} height={768} fetchPriority="high" decoding="async"
               alt="Корпоративный обмен подарками в офисе"
               style={{ width: '100%', height: 'auto', display: 'block' }}
             />
           </div>
         </div>
 
-        <h2 className="h2-section" style={{ marginBottom: 24 }}>Тарифы за одну игру</h2>
+        <section className="grid-2" style={{ marginBottom: 40 }} aria-label="Форматы игры"><Link href="/corporate/office" className="card card-interactive"><h2 className="h3-card">Тайный Санта в офисе</h2><p>Один бюджет, место встречи и обмен подарками в своей команде — без обязательного ПВЗ.</p></Link><Link href="/corporate/remote" className="card card-interactive"><h2 className="h3-card">Тайный Санта для удалённой команды</h2><p>Коллеги из разных городов, выбранные компанией способы получения и понятные сроки доставки.</p></Link></section>
+        <p style={{ marginBottom: 24 }}>Нужен план подготовки? <Link href="/guides/secret-santa-for-colleagues" style={{ textDecoration: 'underline' }}>Читайте пошаговый гид организатора.</Link></p>
+        <h2 className="h2-section" style={{ marginBottom: 24 }}>Тарифы за одну игру — 30 дней доступа</h2>
         <div className="grid-3" style={{ marginBottom: 56 }}>
           {plans.map((plan, i) => (
             <div

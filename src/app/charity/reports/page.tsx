@@ -1,12 +1,10 @@
+import { pageMetadata } from '@/lib/seo';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { prisma } from '@/lib/prisma';
 import { formatMskDate, formatRubles } from '@/lib/format';
 
-export const metadata: Metadata = {
-  title: 'Отчёты по помощи животным',
-  description: 'Открытый финансовый отчёт инициативы «Подари тепло хвостикам»: подтверждённые поступления, перечисления приютам и остаток.',
-};
+export const metadata: Metadata = pageMetadata('/charity/reports', 'Отчёты о помощи приютам для животных', 'Открытая отчётность ДоброСанты: подтверждённые взносы, перечисления приютам и остаток. Помощь животным учитывается отдельно от обмена подарками.');
 
 export const dynamic = 'force-dynamic';
 

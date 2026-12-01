@@ -1,3 +1,7 @@
+import { pageMetadata, absoluteUrl } from '@/lib/seo';
+import { StructuredData } from '@/components/StructuredData';
+import { FAQ_ITEMS } from '@/lib/home-faq';
+import { SEO_GUIDES } from '@/lib/seo-guides';
 import React from 'react';
 import Link from 'next/link';
 import { ShieldCheck } from 'lucide-react';
@@ -8,6 +12,7 @@ import { Reveal } from '@/components/Reveal';
 import { CharityQuickSelector, FaqAccordion } from '@/components/HomeClient';
 import { HeroGiftsArt, MiniGiftArt, CharityPetsArt } from '@/components/HolidayArt';
 
+export const metadata = pageMetadata('/', 'Тайный Санта онлайн — обмен подарками', 'Играйте в Тайного Санту онлайн: выберите бюджет, загадайте подарок и получите взаимную пару. Для коллег — закрытые игры с приглашениями и настройками.');
 export const dynamic = 'force-dynamic';
 
 async function getHomeData() {
@@ -128,6 +133,7 @@ export default async function HomePage() {
 
   return (
     <div className="container">
+      <StructuredData data={{ '@context': 'https://schema.org', '@type': 'FAQPage', '@id': `${absoluteUrl()}#faq`, mainEntity: FAQ_ITEMS.map(item => ({ '@type': 'Question', name: item.q, acceptedAnswer: { '@type': 'Answer', text: item.a } })) }} />
       {/* 1. ROUNDED FLOATING EMERALD-PINE HERO CARD */}
       <section className="hero-card">
         <div className="hero-card-copy">
@@ -147,9 +153,8 @@ export default async function HomePage() {
           </div>
 
           <h1>
-            Стань чьим-то
-            <br />
-            новогодним <em>чудом.</em>
+            Тайный Санта{' '}<br />
+            онлайн — <em>подари чудо.</em>
           </h1>
 
           <p
@@ -160,7 +165,7 @@ export default async function HomePage() {
               lineHeight: 1.7,
             }}
           >
-            Загадай подарок, стань Тайным Сантой для незнакомого человека и почувствуй магию
+            Выбери бюджет и загадай новогодний подарок. Участвуй в общем обмене или закрытой игре для коллег — почувствуй магию
             настоящего Нового года.
           </p>
 
@@ -514,6 +519,8 @@ export default async function HomePage() {
           Разовая оплата за игру · Т-Банк или счёт для организации · Акт после предоставления доступа
         </p>
       </section>
+
+      <section className="seo-home-guides" aria-labelledby="guides-title"><span className="eyebrow">Перед началом игры</span><h2 className="h2-section" id="guides-title">Как организовать Тайного Санту и выбрать подарок</h2><p>Практические материалы для участников и организаторов: правила распределения, идеи по бюджету и форматы для команды.</p><div className="grid-3">{SEO_GUIDES.filter(g => g.path.startsWith('/guides/')).map(g => <Link href={g.path} className="card card-interactive" key={g.path}><h3 className="h3-card">{g.title}</h3><p>{g.description}</p><span className="seo-read-more">Читать гид ↗</span></Link>)}</div></section>
 
       {/* 7. 2-COLUMN EDITORIAL FAQ */}
       <section className="section" id="faq" style={{ paddingBottom: 0 }}>

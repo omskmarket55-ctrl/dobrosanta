@@ -52,6 +52,7 @@ export async function Footer() {
             </h4>
             <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 10, fontSize: 14 }}>
               <li><Link href="/how-it-works">Как это работает</Link></li>
+              <li><Link href="/guides">Гиды по Тайному Санте</Link></li>
               <li><Link href="/rules">Правила и безопасность</Link></li>
               <li><Link href="/register">Загадать подарок</Link></li>
               <li><Link href="/account">Личный кабинет</Link></li>
@@ -74,6 +75,8 @@ export async function Footer() {
             </h4>
             <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 10, fontSize: 14 }}>
               <li><Link href="/corporate">Тарифы для компаний</Link></li>
+              <li><Link href="/corporate/office">Тайный Санта в офисе</Link></li>
+              <li><Link href="/corporate/remote">Для удалённой команды</Link></li>
               <li><Link href="/corporate/new">Создать корпоративную игру</Link></li>
               <li><Link href="/charity">Подари тепло хвостикам</Link></li>
               <li><Link href="/charity/reports">Отчёты по помощи животным</Link></li>

@@ -442,7 +442,7 @@ textarea {
   .grid-2,
   .grid-3,
   .grid-4 {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -734,14 +734,14 @@ textarea {
 
 /* Reveal Animation (200-450ms per Section 12) */
 .reveal {
-  opacity: 0;
-  transform: translateY(18px);
+  opacity: 1;
+  transform: none;
   transition: opacity 420ms var(--ease-out), transform 420ms var(--ease-out);
 }
 
-.reveal.is-visible {
+.reveal.is-pending {
   opacity: 1;
-  transform: translateY(0);
+  transform: translateY(12px);
 }
 
 /* Gift Box Reveal Animation */
@@ -892,3 +892,43 @@ textarea {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Search-readable guides and native FAQ disclosure, usable without JavaScript. */
+.home-faq { padding: 0; overflow: hidden; }
+.home-faq summary { list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px 24px; cursor: pointer; font-weight: 700; }
+.home-faq summary::-webkit-details-marker { display: none; }
+.home-faq summary svg { flex-shrink: 0; transition: transform 200ms ease; }
+.home-faq[open] summary svg { transform: rotate(180deg); }
+.home-faq p { padding: 0 24px 22px; line-height: 1.75; color: var(--color-ink-muted); }
+.seo-home-guides { margin: 60px 0; }
+.seo-home-guides > p { max-width: 760px; margin: 20px 0 26px; line-height: 1.8; color: var(--color-ink-muted); }
+.seo-home-guides .card p { font-size: 14px; line-height: 1.8; color: var(--color-ink-muted); margin: 15px 0; }
+.seo-read-more { display: inline-block; font-size: 13px; font-weight: 700; margin-top: 20px; color: var(--color-pine); }
+.seo-article { padding-top: 36px; padding-bottom: 48px; }
+.seo-breadcrumbs { font-size: 12px; line-height: 1.8; color: var(--color-ink-muted); display: flex; flex-wrap: wrap; gap: 6px; }
+.seo-breadcrumbs a { text-decoration: underline; text-underline-offset: 3px; }
+.seo-article-header { max-width: 980px; margin: 36px 0 40px; }
+.seo-article-header h1 { font-size: clamp(30px, 4vw, 52px); line-height: 1.16; letter-spacing: -.035em; margin: 16px 0 22px; }
+.seo-byline { margin-top: 20px; font-size: 12px; color: var(--color-ink-muted); }
+.seo-article-grid { display: grid; grid-template-columns: minmax(210px, 285px) minmax(0, 1fr); gap: 54px; align-items: start; }
+.seo-toc { position: sticky; top: 100px; border: 1px solid var(--color-border); border-radius: 18px; padding: 22px; background: var(--color-surface); }
+.seo-toc strong { font-size: 14px; }.seo-toc ol { margin: 16px 0 24px; padding-left: 18px; display: grid; gap: 14px; font-size: 13px; line-height: 1.7; }.seo-toc a:hover { text-decoration: underline; }
+.seo-toc .btn { white-space: normal; text-align: center; }
+.seo-article-content { max-width: 780px; }.seo-article-content section { margin-bottom: 40px; scroll-margin-top: 110px; }.seo-article-content h2 { font-size: clamp(22px, 2.7vw, 30px); line-height: 1.3; letter-spacing: -.025em; margin-bottom: 18px; }.seo-article-content p,.seo-article-content li { font-size: 16px; line-height: 1.9; color: var(--color-ink-muted); }.seo-article-content p + p { margin-top: 17px; }.seo-article-content ul { padding-left: 23px; margin-top: 19px; }.seo-article-content li { margin-bottom: 10px; }.seo-article-content a:not(.btn) { color: var(--color-pine); text-decoration: underline; }
+.seo-faq { border-bottom: 1px solid var(--color-border); padding: 18px 0; }.seo-faq summary { cursor: pointer; font-weight: 700; line-height: 1.6; }.seo-faq p { margin-top: 14px; }.seo-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 22px; }.seo-related { border-top: 1px solid var(--color-border); padding-top: 32px; margin-top: 30px; }.seo-related h2 { margin-bottom: 24px; }.seo-related .card { display: flex; justify-content: space-between; gap: 18px; font-weight: 600; }
+@media (max-width: 800px) { .seo-article-grid { grid-template-columns: 1fr; gap: 28px; }.seo-toc { position: static; }.seo-article-header { margin-top: 25px; }.seo-article-content p,.seo-article-content li { font-size: 15px; }.seo-article { padding-top: 25px; }.seo-article-content section { margin-bottom: 30px; } }
+
+@media (max-width: 480px) {
+  .countdown-bar { padding: 20px 16px; }
+  .countdown-digits { width: 100%; gap: 5px; justify-content: space-between; }
+  .countdown-digit { min-width: 0; }
+  .countdown-digit b { font-size: 28px; }
+  .countdown-digit small { font-size: 9px; letter-spacing: 0; }
+}
+
+.charity-amounts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 480px) {
+  .charity-amounts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+.charity-donation .btn { white-space: normal; }

@@ -1,11 +1,9 @@
+import { pageMetadata } from '@/lib/seo';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ShieldCheck, Clock, PackageCheck, ArrowRight, AlertCircle } from 'lucide-react';
 
-export const metadata: Metadata = {
-  title: 'Как это работает',
-  description: 'Подробный маршрут участника ДоброСанты: от загаданного желания до безопасного получения подарка в ПВЗ.',
-};
+export const metadata: Metadata = pageMetadata('/how-it-works', 'Как играть в Тайного Санту онлайн', 'Как устроен Тайный Санта в ДоброСанте: регистрация, бюджет, случайные взаимные пары, покупка и получение подарка. Сроки и правила общего обмена.');
 
 export default function HowItWorksPage() {
   return (

@@ -1,4 +1,6 @@
 import type { Metadata } from 'next';
+import { pageMetadata, SITE_URL } from '@/lib/seo';
+import { SiteStructuredData } from '@/components/StructuredData';
 import '@fontsource/manrope/400.css';
 import '@fontsource/manrope/500.css';
 import '@fontsource/manrope/600.css';
@@ -10,28 +12,14 @@ import { Footer } from '@/components/Footer';
 import { SnowfallLayer } from '@/components/SnowfallLayer';
 import { SiteFrame } from '@/components/SiteFrame';
 
-const appUrl = process.env.APP_URL ?? 'https://dobrosanta.ru';
-
 export const metadata: Metadata = {
-  metadataBase: new URL(appUrl),
-  title: {
-    default: 'ДоброСанта — Подари чудо, получи чудо',
-    template: '%s — ДоброСанта',
-  },
-  description:
-    'Новогодняя платформа взаимного обмена подарками, закрытых корпоративных игр и прозрачной помощи приютам для животных.',
-  icons: {
-    icon: '/favicon.svg',
-  },
-  openGraph: {
-    type: 'website',
-    locale: 'ru_RU',
-    url: appUrl,
-    siteName: 'ДоброСанта',
-    title: 'ДоброСанта — Стань чьим-то новогодним чудом',
-    description:
-      'Бесплатный общий обмен подарками по трём диапазонам стоимости, корпоративный Тайный Санта для компаний и помощь животным.',
-    images: [{ url: '/images/hero-winter.jpg', width: 1408, height: 768, alt: 'ДоброСанта' }],
+  ...pageMetadata('/', 'Тайный Санта онлайн — обмен подарками', 'Играйте в Тайного Санту онлайн: загадайте подарок, выберите бюджет и участвуйте в обмене. Для коллег — закрытая игра с настройками и приглашениями.'),
+  metadataBase: new URL(SITE_URL),
+  title: { default: 'Тайный Санта онлайн — обмен подарками — ДоброСанта', template: '%s — ДоброСанта' },
+  icons: { icon: '/favicon.svg' },
+  verification: {
+    ...(process.env.GOOGLE_SITE_VERIFICATION ? { google: process.env.GOOGLE_SITE_VERIFICATION } : {}),
+    ...(process.env.YANDEX_SITE_VERIFICATION ? { yandex: process.env.YANDEX_SITE_VERIFICATION } : {}),
   },
 };
 
@@ -39,6 +27,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="ru">
       <body>
+        <SiteStructuredData />
         <SiteFrame navigation={<Navbar />} footer={<Footer />} background={<SnowfallLayer />}>
           {children}
         </SiteFrame>

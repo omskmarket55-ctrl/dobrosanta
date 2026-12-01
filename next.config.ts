@@ -7,6 +7,7 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
+      { source: '/api/:path*', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }] },
       {
         source: '/(.*)',
         headers: [
@@ -19,8 +20,9 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      { source: '/corporate/new/:path*', headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' }, { key: 'Cache-Control', value: 'no-store, max-age=0' }] },
       {
-        source: '/(account|org|admin|join)/:path*',
+        source: '/(account|org|admin|join|payments|documents|login|register)/:path*',
         headers: [
           { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' },
           { key: 'Cache-Control', value: 'no-store, max-age=0' },

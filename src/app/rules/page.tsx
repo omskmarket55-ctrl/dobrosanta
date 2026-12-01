@@ -1,10 +1,8 @@
+import { pageMetadata } from '@/lib/seo';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
-export const metadata: Metadata = {
-  title: 'Правила и безопасность',
-  description: 'Правила участия в обмене ДоброСанта, требования к подаркам, обработка задержек и споров.',
-};
+export const metadata: Metadata = pageMetadata('/rules', 'Правила Тайного Санты и безопасность обмена', 'Правила обмена подарками в ДоброСанте: участие 18+, бюджеты, проверка доставки, конфиденциальность данных выдачи и обращение в поддержку.');
 
 export default function RulesPage() {
   return (

@@ -17,6 +17,7 @@ const NAV_ITEMS = [
   { href: '/how-it-works', label: 'Как это работает' },
   { href: '/corporate', label: 'Для компаний' },
   { href: '/charity', label: 'Помощь животным' },
+  { href: '/guides', label: 'Гиды' },
   { href: '/rules', label: 'Правила' },
 ];
 
