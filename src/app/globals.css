@@ -932,3 +932,11 @@ textarea {
 }
 
 .charity-donation .btn { white-space: normal; }
+
+/* Private order pickup data: images never use public upload storage. */
+.pickup-details { display: grid; gap: 12px; min-width: 0; }
+.pickup-details h4 { font-size: 15px; font-weight: 700; }
+.pickup-details .btn { white-space: normal; }
+.pickup-hint { font-size: 13px; line-height: 1.65; color: var(--color-ink-muted); }
+.pickup-qr { display: block; width: auto; height: auto; max-width: 100%; max-height: 340px; object-fit: contain; justify-self: start; border: 1px solid var(--color-border); border-radius: 12px; background: white; }
+.pickup-code { font-size: 24px; font-weight: 700; letter-spacing: .06em; color: var(--color-pine); overflow-wrap: anywhere; margin-top: 6px; }

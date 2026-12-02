@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import QRCode from 'qrcode';
+import { writeFile } from 'node:fs/promises';
 const base=process.env.E2E_BASE_URL ?? 'http://127.0.0.1:3000';
 class Client {
   cookies=new Map();
@@ -58,14 +60,43 @@ assert.equal((await people[0].client.req(`/api/games/${game.id}/wish`,payload)).
 assert.equal((await owner.req(api,settings,'PATCH')).status,200);
 assert.equal((await owner.req(api,{action:'run_draw'},'PATCH')).status,200);
 assert.equal((await owner.req(api,settings,'PATCH')).status,409);
+const qr = await QRCode.toDataURL('DOBROSANTA-PICKUP-TEST');
 for(const p of people){
-  const d=(await p.client.req(`/api/games/${game.id}/dashboard`)).data;p.assignment=d.giving.id;
+  const d=(await p.client.req(`/api/games/${game.id}/dashboard`)).data;p.assignment=d.giving.id;p.receiving=d.receiving.id;p.pairId=d.giving.pair.id;
   assert.equal((await p.client.req(`/api/assignments/${p.assignment}/action`,{action:'accept'})).status,200);
-  assert.equal((await p.client.req(`/api/assignments/${p.assignment}/action`,{action:'shipped',provider:'WILDBERRIES',maskedOrderRef:'WB-TEST-ORDER',evidenceNote:'Тестовое подтверждение заказа WB'})).status,200);
-  assert.equal((await p.client.req(`/api/assignments/${p.assignment}/action`,{action:'arrived',storageUntil:new Date(Date.now()+3*86400000).toISOString(),pickupCode:'WB-TEST-CODE',evidenceNote:'Тестовое прибытие WB'})).status,200);
+  const detailApi=`/api/assignments/${p.assignment}/pickup-details`;
+  assert.equal((await new Client().req(detailApi)).status,401);
+  assert.equal((await owner.req(detailApi)).status,403);
+  assert.equal((await owner.req(detailApi,{pickupCode:'FORBIDDEN'})).status,403);
+  assert.equal((await p.client.req(detailApi,{pickupCode:'',pickupQr:null})).status,200,'Both fields are optional');
+  assert.equal((await p.client.req(detailApi,{pickupQr:'data:image/svg+xml;base64,PHN2Zy8+'})).status,422);
+  if(p===people[0]){
+    const saved=await p.client.req(detailApi,{pickupCode:'WB-QR-CODE',pickupQr:qr});assert.equal(saved.status,200);assert.equal(saved.data.pickupQr,qr);
+    const hour=new Date(saved.data.serverTime).getUTCHours();assert.equal(Boolean(saved.data.warning),(hour+3)%24>=16);
+    const edited=await p.client.req(detailApi,{pickupCode:'WB-NEW-CODE'});assert.equal(edited.data.pickupQr,qr);assert.equal(edited.data.qrExpiresAt,saved.data.qrExpiresAt);
+    const dash=(await p.client.req(`/api/games/${game.id}/dashboard`)).data;assert.ok(!JSON.stringify(dash).includes(qr));assert.ok(!JSON.stringify(dash).includes('WB-NEW-CODE'));
+  }
+  assert.equal((await p.client.req(`/api/assignments/${p.assignment}/action`,{action:'shipped',provider:'WILDBERRIES',maskedOrderRef:'WB-TEST-ORDER'})).status,200,'Shipping needs no prepayment field');
+  assert.equal((await p.client.req(`/api/assignments/${p.assignment}/action`,{action:'arrived',storageUntil:new Date(Date.now()+3*86400000).toISOString(),evidenceNote:'Тестовое прибытие WB'})).status,200,'Arrival needs neither QR nor text code');
+  if(p===people[0]){const own=(await p.client.req(detailApi)).data;assert.equal(own.pickupQr,qr);assert.equal(own.pickupCode,'WB-NEW-CODE');}
 }
-for(const p of people){const d=(await p.client.req(`/api/games/${game.id}/dashboard`)).data;assert.equal((await p.client.req(`/api/assignments/${d.receiving.id}/pickup`)).status,403);}
+for(const p of people){assert.equal((await p.client.req(`/api/assignments/${p.receiving}/pickup`)).status,403);}
 const evidences=(await admin.req('/api/admin/overview')).data.pendingEvidences.filter(e=>people.some(p=>p.assignment===e.assignment.id));
 for(const e of evidences)assert.equal((await admin.req('/api/admin/moderation',{action:'verify_evidence',evidenceId:e.id,decision:'APPROVED'})).status,200);
-for(const p of people){const d=(await p.client.req(`/api/games/${game.id}/dashboard`)).data;assert.equal(d.receiving.canViewPickupSecret,true);assert.equal((await p.client.req(`/api/assignments/${d.receiving.id}/pickup`)).status,200);}
+for(const p of people){const d=(await p.client.req(`/api/games/${game.id}/dashboard`)).data;assert.equal(d.receiving.canViewPickupSecret,true);assert.equal((await p.client.req(`/api/assignments/${p.receiving}/pickup`)).status,200);}
+const giver=people[0],recipient=people.find(p=>p.receiving===giver.assignment),detailApi=`/api/assignments/${giver.assignment}/pickup-details`;
+assert.equal((await recipient.client.req(detailApi)).status,403,'Recipient uses guarded /pickup, not giver edit endpoint');
+assert.equal((await giver.client.req(`/api/assignments/${giver.assignment}/pickup`)).status,403,'Giver cannot use recipient endpoint');
+assert.equal((await giver.client.req(detailApi,{pickupQr:qr,pickupCode:'UPDATED-AFTER-RELEASE'})).status,200);
+let revealed=(await recipient.client.req(`/api/assignments/${giver.assignment}/pickup`)).data;assert.equal(revealed.pickupQr,qr);assert.equal(revealed.pickupCode,'UPDATED-AFTER-RELEASE');
+assert.equal((await giver.client.req(`/api/games/${game.id}/dashboard`)).data.giving.status,'RELEASED','Updating QR must not reset verified state');
+assert.equal((await giver.client.req(detailApi,{pickupQr:null})).status,200);
+revealed=(await recipient.client.req(`/api/assignments/${giver.assignment}/pickup`)).data;assert.equal(revealed.pickupQr,null);assert.equal(revealed.pickupCode,'UPDATED-AFTER-RELEASE');
+assert.equal((await giver.client.req(detailApi,{pickupQr:qr})).status,200);
+const notification=(await recipient.client.req('/api/me')).data.notifications.find(n=>n.type==='PICKUP_DETAILS_UPDATED');assert.ok(notification);assert.ok(!JSON.stringify(notification).includes(qr));assert.ok(!JSON.stringify(notification).includes('UPDATED-AFTER-RELEASE'));
+const ticket=await recipient.client.req('/api/tickets',{category:'INVALID_CODE',subject:'Тест блокировки выдачи',message:'Проверяем запрет доступа к данным во время обращения',pairId:giver.pairId});assert.equal(ticket.status,201);
+assert.equal((await recipient.client.req(`/api/assignments/${giver.assignment}/pickup`)).status,403);
+assert.equal((await giver.client.req(detailApi,{pickupQr:qr})).status,409);
+if(process.env.PICKUP_E2E_ACCESS_FILE) await writeFile(process.env.PICKUP_E2E_ACCESS_FILE,JSON.stringify({gameId:game.id,people:people.filter(p=>p.pairId!==giver.pairId).map(p=>({assignment:p.assignment,receiving:p.receiving,cookies:[...p.client.cookies]}))}),{mode:0o600});
+console.log('PASS pickup: optional fields, shipping without prepayment, encrypted QR/code, arrival preservation, IDOR and release gates, updates after release, removal, notifications and hold protection');
 console.log('PASS corporate: contact-free invite signup, login/reset with session revocation, budgets/providers, removal/resubmission, deadlines, 4-person draw and WB shipment/arrival/verified pickup release');

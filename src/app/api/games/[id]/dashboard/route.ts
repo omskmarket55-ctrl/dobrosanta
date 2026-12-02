@@ -131,9 +131,9 @@ export async function GET(
             canViewPickupSecret:
               receivingAssignment.status === 'RELEASED' &&
               receivingAssignment.pair.status === 'RELEASED' &&
-              Boolean(receivingAssignment.pickupSecret) &&
+              Boolean(receivingAssignment.pickupSecret?.storageUntil) &&
               !receivingAssignment.pickupSecret?.revokedAt &&
-              new Date(receivingAssignment.pickupSecret!.storageUntil) > new Date(),
+              new Date(receivingAssignment.pickupSecret!.storageUntil!) > new Date(),
           }
         : null,
     });

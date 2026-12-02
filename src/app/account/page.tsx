@@ -26,6 +26,7 @@ import {
   formatRubles,
 } from '@/lib/format';
 import { GiftBoxReveal, ConfettiBurst } from '@/components/GiftBoxReveal';
+import { PickupDetailsForm, PickupDetailsView, type PickupViewData } from '@/components/PickupDetails';
 
 interface MePayload {
   user: {
@@ -166,8 +167,7 @@ function AccountContent() {
   const [otpSandboxHint, setOtpSandboxHint] = useState<string | null>(null);
 
   // Pickup Secret modal/reveal
-  const [pickupReveal, setPickupReveal] = useState<{
-    pickupCode: string;
+  const [pickupReveal, setPickupReveal] = useState<PickupViewData & {
     instructions: string | null;
     storageUntil: string;
     provider: string | null;
@@ -196,11 +196,9 @@ function AccountContent() {
     provider: 'OZON',
     maskedOrderRef: '',
     estimatedArrival: '',
-    evidenceNote: '',
   });
   const [arrivedForm, setArrivedForm] = useState({
     storageUntil: '',
-    pickupCode: '',
     instructions: '',
     evidenceNote: '',
   });
@@ -276,6 +274,7 @@ function AccountContent() {
   }, [loadMe]);
 
   useEffect(() => {
+    setPickupReveal(null);
     if (selectedGameId) {
       loadDashboard(selectedGameId);
     }
@@ -1004,12 +1003,6 @@ function AccountContent() {
                             value={shipForm.maskedOrderRef}
                             onChange={(e) => setShipForm({ ...shipForm, maskedOrderRef: e.target.value })}
                           />
-                          <input
-                            className="input"
-                            placeholder="Подтверждение предоплаты / комментарий к заказу"
-                            value={shipForm.evidenceNote}
-                            onChange={(e) => setShipForm({ ...shipForm, evidenceNote: e.target.value })}
-                          />
                           <button
                             type="button"
                             className="btn btn-primary btn-sm"
@@ -1028,7 +1021,7 @@ function AccountContent() {
                       {dashboard.giving.status === 'SHIPPED' && (
                         <div style={{ display: 'grid', gap: 12 }}>
                           <h4 style={{ fontSize: 14, fontWeight: 700, margin: 0 }}>
-                            Подарок прибыл в ПВЗ? Зашифруйте данные выдачи
+                            Подарок готов к получению? Подтвердите прибытие
                           </h4>
                           <div className="field">
                             <label>Срок хранения в ПВЗ до:</label>
@@ -1039,12 +1032,6 @@ function AccountContent() {
                               onChange={(e) => setArrivedForm({ ...arrivedForm, storageUntil: e.target.value })}
                             />
                           </div>
-                          <input
-                            className="input"
-                            placeholder="Допустимый код выдачи заказа (будет зашифрован AES-256)"
-                            value={arrivedForm.pickupCode}
-                            onChange={(e) => setArrivedForm({ ...arrivedForm, pickupCode: e.target.value })}
-                          />
                           <input
                             className="input"
                             placeholder="Подтверждение статуса «Готов к выдаче» в ПВЗ"
@@ -1064,6 +1051,9 @@ function AccountContent() {
                             Подарок в ПВЗ — отправить на проверку
                           </button>
                         </div>
+                      )}
+                      {['ACCEPTED', 'ORDERED', 'SHIPPED', 'ARRIVED', 'READY_VERIFIED', 'RELEASED'].includes(dashboard.giving.status) && ['ACTIVE', 'RELEASED'].includes(dashboard.giving.pair.status) && (
+                        <PickupDetailsForm key={dashboard.giving.id} assignmentId={dashboard.giving.id} onSaved={text => { setMessage({ type: 'success', text }); void loadMe(); }} />
                       )}
                     </>
                   ) : null}
@@ -1105,18 +1095,7 @@ function AccountContent() {
                                 <Unlock size={18} color="#174D3D" />
                                 Данные для получения в ПВЗ
                               </div>
-                              <div
-                                className="font-serif"
-                                style={{
-                                  fontSize: '1.65rem',
-                                  fontWeight: 700,
-                                  letterSpacing: '0.08em',
-                                  marginTop: 8,
-                                  color: 'var(--color-pine)',
-                                }}
-                              >
-                                {pickupReveal.pickupCode}
-                              </div>
+                              <PickupDetailsView details={pickupReveal} onRefresh={() => { void handleRevealPickupSecret(dashboard.receiving!.id); }} />
                               <p style={{ fontSize: 13, marginTop: 6, color: 'var(--color-ink-muted)' }}>
                                 Хранение до: {formatMskDate(pickupReveal.storageUntil)}
                               </p>

@@ -468,7 +468,7 @@ model PickupSecret {
   iv            String
   authTag       String
   instructions  String?    // Non-secret pickup instructions
-  storageUntil  DateTime
+  storageUntil  DateTime?  // Set only when arrival is confirmed; QR may be saved earlier
   version       Int        @default(1)
   revokedAt     DateTime?
   createdAt     DateTime   @default(now())

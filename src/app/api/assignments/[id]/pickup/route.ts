@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { AuthError, requireUser } from '@/lib/auth';
-import { decryptPickupSecret } from '@/lib/crypto';
+import { decodePickupDetails, visiblePickupDetails } from '@/lib/pickup-details';
 
 export const dynamic = 'force-dynamic';
 
@@ -53,7 +53,7 @@ export async function GET(
       );
     }
 
-    if (assignment.pair.status === 'HOLD' || assignment.pair.tickets.length > 0) {
+    if (!['RELEASED', 'COMPLETED'].includes(assignment.pair.status) || assignment.pair.tickets.length > 0) {
       return NextResponse.json(
         { error: 'Доступ к данным выдачи приостановлен до завершения проверки обращения' },
         { status: 403 },
@@ -64,18 +64,14 @@ export async function GET(
       return NextResponse.json({ error: 'Действительные данные выдачи отсутствуют' }, { status: 404 });
     }
 
-    if (assignment.pickupSecret.storageUntil <= new Date()) {
+    if (!assignment.pickupSecret.storageUntil || assignment.pickupSecret.storageUntil <= new Date()) {
       return NextResponse.json(
         { error: 'Срок хранения заказа в ПВЗ истёк. Обратитесь в поддержку для согласования.' },
         { status: 403 },
       );
     }
 
-    const code = decryptPickupSecret({
-      ciphertext: assignment.pickupSecret.ciphertext,
-      iv: assignment.pickupSecret.iv,
-      authTag: assignment.pickupSecret.authTag,
-    });
+    const details = visiblePickupDetails(decodePickupDetails(assignment.pickupSecret), new Date());
 
     await prisma.auditLog.create({
       data: {
@@ -89,7 +85,8 @@ export async function GET(
 
     return NextResponse.json(
       {
-        pickupCode: code,
+        ...details,
+        serverTime: new Date().toISOString(),
         instructions: assignment.pickupSecret.instructions,
         storageUntil: assignment.pickupSecret.storageUntil.toISOString(),
         provider: assignment.giftOrder?.provider ?? null,

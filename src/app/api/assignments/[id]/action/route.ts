@@ -5,6 +5,7 @@ import { MarketplaceProvider } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { AuthError, requireUser } from '@/lib/auth';
 import { encryptPickupSecret } from '@/lib/crypto';
+import { decodePickupDetails, encodePickupDetails, mergePickupDetails } from '@/lib/pickup-details';
 
 const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('accept') }),
@@ -14,12 +15,11 @@ const actionSchema = z.discriminatedUnion('action', [
     provider: z.enum(['OZON', 'YANDEX_MARKET', 'WILDBERRIES', 'CORPORATE_OFFLINE']),
     maskedOrderRef: z.string().trim().min(3, 'Укажите номер или маску заказа').max(80),
     estimatedArrival: z.string().optional(),
-    evidenceNote: z.string().trim().min(4, 'Опишите подтверждение предоплаты и отправки').max(500),
   }),
   z.object({
     action: z.literal('arrived'),
     storageUntil: z.string().min(8, 'Укажите дату окончания хранения в ПВЗ'),
-    pickupCode: z.string().trim().min(3, 'Укажите код или данные для получения').max(200),
+    pickupCode: z.string().trim().max(200).optional(),
     instructions: z.string().trim().max(400).optional(),
     evidenceNote: z.string().trim().min(4, 'Опишите подтверждение прибытия в ПВЗ').max(500),
   }),
@@ -185,7 +185,7 @@ export async function POST(
             provider: payload.provider as MarketplaceProvider,
             maskedOrderRef: payload.maskedOrderRef,
             estimatedArrival: eta,
-            prepaidConfirmed: true,
+            prepaidConfirmed: false,
           },
           update: {
             provider: payload.provider as MarketplaceProvider,
@@ -200,7 +200,7 @@ export async function POST(
             stage: 'ORDER_PROOF',
             fileRef: `private://evidence/${assignment.id}/order-${Date.now()}`,
             mimeType: 'text/plain',
-            description: payload.evidenceNote,
+            description: `Участник отметил отправку заказа ${payload.maskedOrderRef}`,
             verification: 'PENDING',
           },
         });
@@ -240,9 +240,14 @@ export async function POST(
         );
       }
 
-      const encrypted = encryptPickupSecret(payload.pickupCode);
-
       await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Pair" WHERE id = ${assignment.pairId} FOR UPDATE`;
+        const current = await tx.assignment.findUniqueOrThrow({ where: { id: assignment.id }, include: { pickupSecret: true, pair: true } });
+        if (!['SHIPPED', 'ACCEPTED', 'ORDERED', 'ARRIVED'].includes(current.status) || current.pair.status !== 'ACTIVE') {
+          throw new AuthError('Статус подарка изменился. Обновите страницу.', 409);
+        }
+        const details = mergePickupDetails(decodePickupDetails(current.pickupSecret), { pickupCode: payload.pickupCode }, now);
+        const encrypted = encryptPickupSecret(encodePickupDetails(details));
         await tx.pickupSecret.upsert({
           where: { assignmentId: assignment.id },
           create: {

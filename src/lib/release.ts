@@ -16,7 +16,7 @@ export function canReleasePair(params: {
   assignments: Array<{
     status: string;
     acceptedAt: Date | null;
-    pickupSecret: { revokedAt: Date | null; storageUntil: Date } | null;
+    pickupSecret: { revokedAt: Date | null; storageUntil: Date | null } | null;
   }>;
   now: Date;
 }): ReleaseCheckResult {
@@ -43,7 +43,7 @@ export function canReleasePair(params: {
     if (!a.pickupSecret || a.pickupSecret.revokedAt) {
       return { released: false, reason: 'Отсутствуют действительные данные выдачи' };
     }
-    if (a.pickupSecret.storageUntil <= params.now) {
+    if (!a.pickupSecret.storageUntil || a.pickupSecret.storageUntil <= params.now) {
       return { released: false, reason: 'Срок хранения одного из подарков истёк' };
     }
   }

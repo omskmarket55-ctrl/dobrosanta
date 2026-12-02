@@ -112,7 +112,7 @@ export async function runSchedulerTick(now = new Date()): Promise<SchedulerRepor
       }
     }
 
-    if (a.status === 'RELEASED' && a.pickupSecret && !a.pickupSecret.revokedAt) {
+    if (a.status === 'RELEASED' && a.pickupSecret?.storageUntil && !a.pickupSecret.revokedAt) {
       const msToExpire = a.pickupSecret.storageUntil.getTime() - now.getTime();
       if (msToExpire > 0 && msToExpire <= 24 * 3600 * 1000) {
         const sent = await sendDeduplicatedReminder(
