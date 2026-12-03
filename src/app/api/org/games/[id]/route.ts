@@ -1,3 +1,4 @@
+import { assertOrgGameAccess } from '@/lib/org-game-access';
 import { corporateExpiry, requireCorporateTerm } from '@/lib/corporate-access';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -36,14 +37,8 @@ async function loadAuthorizedOrgGame(gameId: string, userId: string, role: strin
     },
   });
 
-  if (!game || game.type !== 'CORPORATE') {
-    throw new AuthError('Корпоративная игра не найдена', 404);
-  }
-
-  // Strict tenant isolation (T07): only org owner or admin
-  if (game.organization?.ownerId !== userId && !isAdminRole(role as never)) {
-    throw new AuthError('Нет доступа к кабинету этой корпоративной игры', 403);
-  }
+  assertOrgGameAccess(game, userId, role);
+  if (!game) throw new AuthError('Игра не найдена', 404);
 
   return game;
 }

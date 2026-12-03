@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { AuthError, requireUser } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { encryptPickupSecret } from '@/lib/crypto';
-import { decodePickupDetails, encodePickupDetails, mergePickupDetails, PICKUP_EDIT_STATUSES, readPickupUpdate, visiblePickupDetails } from '@/lib/pickup-details';
+import { decodePickupDetails, encodePickupDetails, mergePickupDetails, pickupDetailsMetadata, PICKUP_EDIT_STATUSES, readPickupUpdate, visiblePickupDetails } from '@/lib/pickup-details';
 import { PICKUP_QR_WARNING, pickupQrTiming } from '@/lib/pickup-time';
 
 export const dynamic = 'force-dynamic';
@@ -41,8 +41,8 @@ export async function POST(req: NextRequest, context: Context) {
       const encrypted = encryptPickupSecret(encodePickupDetails(details));
       await tx.pickupSecret.upsert({
         where: { assignmentId: id },
-        create: { assignmentId: id, ...encrypted },
-        update: { ...encrypted, version: { increment: 1 }, revokedAt: null },
+        create: { assignmentId: id, ...encrypted, detailsMetadata: { ...pickupDetailsMetadata(details) } },
+        update: { ...encrypted, detailsMetadata: { ...pickupDetailsMetadata(details) }, version: { increment: 1 }, revokedAt: null },
       });
       const qrUploaded = Boolean(update.pickupQr);
       const warning = qrUploaded && pickupQrTiming(now).isLate ? PICKUP_QR_WARNING : null;

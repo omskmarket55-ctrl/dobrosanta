@@ -31,7 +31,7 @@ for(let i=0;i<4;i++){
   const client=new Client();const r=await client.req('/api/auth/register-corporate',{...input,firstName:`Участник ${i+1}`});assert.equal(r.status,201,JSON.stringify(r.data));assert.ok(r.data.login);assert.equal(r.data.sandboxOtpCode,undefined);
   const me=(await client.req('/api/me')).data;assert.equal(me.user.email,null);assert.equal(me.user.phone,null);assert.equal(me.user.emailVerifiedAt,null);assert.equal(me.user.phoneVerifiedAt,null);assert.equal(me.user.corporateOnly,true);assert.ok(me.memberships.some(m=>m.gameId===game.id));
   assert.equal((await client.req('/api/org/games',{})).status,403);
-  people.push({client,login:r.data.login});
+  people.push({client,login:r.data.login,userId:me.user.id});
 }
 const payload={budgetTierId:tiers[1].id,title:'Подарок для закрытой игры',description:'Небольшой тестовый подарок для проверки настроек',pickupPoint:{provider:'WILDBERRIES',city:'Москва',region:'Москва',address:'Тестовый ПВЗ Wildberries'}};
 assert.equal((await people[0].client.req(`/api/games/${game.id}/wish`,{...payload,budgetTierId:tiers[0].id})).status,422);
@@ -59,6 +59,25 @@ assert.equal((await new Client().req('/api/auth/register-corporate',input)).stat
 assert.equal((await people[0].client.req(`/api/games/${game.id}/wish`,payload)).status,409);
 assert.equal((await owner.req(api,settings,'PATCH')).status,200);
 assert.equal((await owner.req(api,{action:'run_draw'},'PATCH')).status,200);
+const exchangeApi=`/api/org/games/${game.id}/exchange`;
+assert.equal((await new Client().req(exchangeApi)).status,401);
+assert.equal((await people[0].client.req(exchangeApi)).status,403,'Employee cannot inspect full corporate pairings');
+assert.equal((await people[0].client.req(`/api/org/games/${foreign.games[0].id}/exchange`)).status,403,'Foreign corporate games remain isolated');
+assert.equal((await admin.req(`/api/org/games/${publicId}/exchange`)).status,404,'Public-game addresses are outside organizer access');
+let orgExchange=(await owner.req(exchangeApi)).data;assert.equal(orgExchange.pairs.length,2);assert.equal(orgExchange.pairs.flatMap(p=>p.assignments).length,4);assert.equal(orgExchange.access.canEdit,true);
+for(const pair of orgExchange.pairs){assert.equal(pair.assignments.length,2);assert.equal(pair.assignments[0].giver.id,pair.assignments[1].recipient.id);assert.equal(pair.assignments[1].giver.id,pair.assignments[0].recipient.id);for(const g of pair.assignments){assert.equal(g.pickupPoint.address,payload.pickupPoint.address);assert.equal(g.status,'ASSIGNED');assert.equal(g.giver.phone,null);}}
+const gifts=orgExchange.pairs.flatMap(p=>p.assignments),firstGift=gifts.find(g=>g.giver.id===people[0].userId),secondGift=gifts.find(g=>g.giver.id===people[1].userId),adminGift=gifts.find(g=>g.giver.id===people[3].userId);
+assert.equal((await admin.req(exchangeApi)).data.access.canEdit,false);
+assert.equal((await admin.req(exchangeApi+'?adminMode=edit')).data.access.canEdit,true);
+assert.equal((await admin.req(exchangeApi+'?adminMode=view',{assignmentId:firstGift.id})).status,403);
+assert.equal((await people[0].client.req(exchangeApi,{assignmentId:firstGift.id})).status,403);
+assert.equal((await owner.req(`/api/org/games/${foreign.games[0].id}/exchange`,{assignmentId:firstGift.id})).status,404,'Reminder assignment must belong to URL game');
+assert.equal((await owner.req(exchangeApi,{assignmentId:firstGift.id})).status,200);
+assert.equal((await owner.req(exchangeApi,{assignmentId:firstGift.id})).status,429,'Repeated reminders are limited for a full hour');
+const concurrent=await Promise.all([owner.req(exchangeApi,{assignmentId:secondGift.id}),owner.req(exchangeApi,{assignmentId:secondGift.id})]);assert.deepEqual(concurrent.map(r=>r.status).sort(),[200,429]);
+assert.equal((await admin.req(exchangeApi+'?adminMode=edit',{assignmentId:adminGift.id})).status,200);
+assert.ok((await people[0].client.req('/api/me')).data.notifications.some(n=>n.type==='ORGANIZER_REMINDER'));
+
 assert.equal((await owner.req(api,settings,'PATCH')).status,409);
 const qr = await QRCode.toDataURL('DOBROSANTA-PICKUP-TEST');
 for(const p of people){
@@ -85,6 +104,13 @@ const evidences=(await admin.req('/api/admin/overview')).data.pendingEvidences.f
 for(const e of evidences)assert.equal((await admin.req('/api/admin/moderation',{action:'verify_evidence',evidenceId:e.id,decision:'APPROVED'})).status,200);
 for(const p of people){const d=(await p.client.req(`/api/games/${game.id}/dashboard`)).data;assert.equal(d.receiving.canViewPickupSecret,true);assert.equal((await p.client.req(`/api/assignments/${p.receiving}/pickup`)).status,200);}
 const giver=people[0],recipient=people.find(p=>p.receiving===giver.assignment),detailApi=`/api/assignments/${giver.assignment}/pickup-details`;
+orgExchange=(await owner.req(exchangeApi)).data;
+const orgGift=orgExchange.pairs.flatMap(p=>p.assignments).find(g=>g.id===giver.assignment);assert.equal(orgGift.giver.id,giver.userId);assert.equal(orgGift.recipient.id,recipient.userId);assert.equal(orgGift.pickup.hasQr,true);assert.equal(orgGift.pickup.hasCode,true);assert.ok(orgGift.pickup.qrExpiresAt);assert.ok(orgGift.shippedAt);assert.ok(orgGift.arrivedAt);assert.ok(orgGift.verifiedAt);assert.ok(orgGift.releasedAt);assert.equal(orgGift.order.maskedOrderRef,'WB-TEST-ORDER');
+const orgJson=JSON.stringify(orgExchange);for(const secret of [qr,'WB-NEW-CODE','ciphertext','authTag','passwordHash'])assert.ok(!orgJson.includes(secret),'Organizer DTO must omit '+secret.slice(0,20));
+const readyGift=orgExchange.pairs.flatMap(p=>p.assignments).find(g=>g.giver.id===people[2].userId);
+assert.equal((await owner.req(exchangeApi,{assignmentId:readyGift.id})).status,200);
+const readyRecipient=people.find(p=>p.userId===readyGift.recipient.id);assert.ok((await readyRecipient.client.req('/api/me')).data.notifications.some(n=>n.type==='ORGANIZER_REMINDER'&&n.title.includes('получении')));
+
 assert.equal((await recipient.client.req(detailApi)).status,403,'Recipient uses guarded /pickup, not giver edit endpoint');
 assert.equal((await giver.client.req(`/api/assignments/${giver.assignment}/pickup`)).status,403,'Giver cannot use recipient endpoint');
 assert.equal((await giver.client.req(detailApi,{pickupQr:qr,pickupCode:'UPDATED-AFTER-RELEASE'})).status,200);
@@ -97,6 +123,10 @@ const notification=(await recipient.client.req('/api/me')).data.notifications.fi
 const ticket=await recipient.client.req('/api/tickets',{category:'INVALID_CODE',subject:'Тест блокировки выдачи',message:'Проверяем запрет доступа к данным во время обращения',pairId:giver.pairId});assert.equal(ticket.status,201);
 assert.equal((await recipient.client.req(`/api/assignments/${giver.assignment}/pickup`)).status,403);
 assert.equal((await giver.client.req(detailApi,{pickupQr:qr})).status,409);
-if(process.env.PICKUP_E2E_ACCESS_FILE) await writeFile(process.env.PICKUP_E2E_ACCESS_FILE,JSON.stringify({gameId:game.id,people:people.filter(p=>p.pairId!==giver.pairId).map(p=>({assignment:p.assignment,receiving:p.receiving,cookies:[...p.client.cookies]}))}),{mode:0o600});
+assert.equal((await owner.req(exchangeApi,{assignmentId:giver.assignment})).status,409,'No reminders while a pair is held');
+
+if(process.env.PICKUP_E2E_ACCESS_FILE) await writeFile(process.env.PICKUP_E2E_ACCESS_FILE,JSON.stringify({gameId:game.id,ownerCookies:[...owner.cookies],adminCookies:[...admin.cookies],allPeople:people.map(p=>({userId:p.userId,login:p.login,assignment:p.assignment,receiving:p.receiving,pairId:p.pairId,cookies:[...p.client.cookies]})),people:people.filter(p=>p.pairId!==giver.pairId).map(p=>({assignment:p.assignment,receiving:p.receiving,cookies:[...p.client.cookies]}))}),{mode:0o600});
 console.log('PASS pickup: optional fields, shipping without prepayment, encrypted QR/code, arrival preservation, IDOR and release gates, updates after release, removal, notifications and hold protection');
 console.log('PASS corporate: contact-free invite signup, login/reset with session revocation, budgets/providers, removal/resubmission, deadlines, 4-person draw and WB shipment/arrival/verified pickup release');
+
+console.log('PASS organizer: real reciprocal pairs, addresses and orders, code-free DTO, owner/staff access and tenant isolation, read-only admin mode, correct reminder recipient, atomic deduplication and hold protection');

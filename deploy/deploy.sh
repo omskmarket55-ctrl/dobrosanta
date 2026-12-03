@@ -59,7 +59,7 @@ PORT="${DOBROSANTA_PORT:-3100}"
 
 echo "=== 1. Starting PostgreSQL container ==="
 docker compose -f compose.production.yml --env-file .env.production up -d --wait db
-for sql in deploy/company-tariff.sql deploy/corporate-options.sql deploy/pickup-details.sql; do
+for sql in deploy/company-tariff.sql deploy/corporate-options.sql deploy/pickup-details.sql deploy/organizer-exchange.sql; do
   docker compose -f compose.production.yml --env-file .env.production exec -T db \
     sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$sql"
 done

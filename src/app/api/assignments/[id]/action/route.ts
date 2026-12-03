@@ -5,7 +5,7 @@ import { MarketplaceProvider } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
 import { AuthError, requireUser } from '@/lib/auth';
 import { encryptPickupSecret } from '@/lib/crypto';
-import { decodePickupDetails, encodePickupDetails, mergePickupDetails } from '@/lib/pickup-details';
+import { decodePickupDetails, encodePickupDetails, mergePickupDetails, pickupDetailsMetadata } from '@/lib/pickup-details';
 
 const actionSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('accept') }),
@@ -252,6 +252,7 @@ export async function POST(
           where: { assignmentId: assignment.id },
           create: {
             assignmentId: assignment.id,
+            detailsMetadata: { ...pickupDetailsMetadata(details) },
             ciphertext: encrypted.ciphertext,
             iv: encrypted.iv,
             authTag: encrypted.authTag,
@@ -259,6 +260,7 @@ export async function POST(
             storageUntil: storageDate,
           },
           update: {
+            detailsMetadata: { ...pickupDetailsMetadata(details) },
             ciphertext: encrypted.ciphertext,
             iv: encrypted.iv,
             authTag: encrypted.authTag,

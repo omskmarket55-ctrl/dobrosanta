@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { PickupMetadata } from './organizer-exchange';
 import { AuthError } from './auth';
 import { decryptPickupSecret, type EncryptedPayload } from './crypto';
 import { MAX_PICKUP_QR_BYTES, pickupQrTiming } from './pickup-time';
@@ -85,4 +86,13 @@ export async function readPickupUpdate(request: Request) {
   const parsed = pickupUpdateSchema.safeParse(body);
   if (!parsed.success) throw new AuthError(parsed.error.issues[0]?.message ?? 'Некорректные данные', 422);
   return parsed.data;
+}
+
+// Metadata contains presence and dates only, never the secret code or image.
+export function pickupDetailsMetadata(details: PickupDetails): PickupMetadata {
+  return { version: 1, hasCode: Boolean(details.pickupCode), hasQr: Boolean(details.qr), qrExpiresAt: details.qr?.expiresAt ?? null, qrUploadedAt: details.qr?.uploadedAt ?? null };
+}
+export function parsePickupMetadata(value: unknown): PickupMetadata | null {
+  const parsed = z.object({ version: z.literal(1), hasCode: z.boolean(), hasQr: z.boolean(), qrExpiresAt: z.string().datetime().nullable(), qrUploadedAt: z.string().datetime().nullable() }).safeParse(value);
+  return parsed.success ? parsed.data : null;
 }

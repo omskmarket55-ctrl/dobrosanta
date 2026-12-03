@@ -5,9 +5,14 @@ import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { AdminCompanyEditor } from '@/components/AdminCompanies';
 import CompanyGameSettings from '@/components/CompanyGameSettings';
+import OrganizerExchange from '@/components/OrganizerExchange';
+import { csvCell } from '@/lib/organizer-exchange';
 import QRCode from 'qrcode';
 import {
   Copy,
+  Home,
+  Settings2,
+  ArrowLeftRight,
   RefreshCw,
   Download,
   FileText,
@@ -74,6 +79,7 @@ export default function OrgGameDashboardPage() {
   const gameApi = `/api/org/games/${gameId}?adminMode=${mode}`;
 
   const [data, setData] = useState<OrgGameData | null>(null);
+  const [section, setSection] = useState<'overview' | 'participants' | 'exchange' | 'settings' | 'documents' | null>(null);
   const [qrSvg, setQrSvg] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -174,6 +180,7 @@ export default function OrgGameDashboardPage() {
     setNotice(
       `Жеребьёвка завершена! Сформировано пар: ${json.drawRun.pairsCreated}, в ожидании: ${json.drawRun.waitlistedCount}.`,
     );
+    setSection('exchange');
     await loadData();
   };
 
@@ -187,7 +194,7 @@ export default function OrgGameDashboardPage() {
       p.budgetTier ?? '—',
       p.exchangeStatus ? ASSIGNMENT_STATUS_LABELS[p.exchangeStatus] ?? p.exchangeStatus : '—',
     ]);
-    const csv = [header, ...rows].map((r) => r.map((v) => `"${v}"`).join(';')).join('\n');
+    const csv = [header, ...rows].map((r) => r.map(csvCell).join(';')).join('\n');
     const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -214,6 +221,8 @@ export default function OrgGameDashboardPage() {
   }
 
   if (!data) return null;
+  const activeSection = section ?? (['DRAWN', 'COMPLETED'].includes(data.game.status) ? 'exchange' : 'overview');
+  const gameStatus = ({ DRAFT: 'Черновик', AWAITING_PAYMENT: 'Ожидает активации тарифа', OPEN: 'Приём заявок открыт', LOCKED: 'Приём заявок закрыт', DRAWN: 'Жеребьёвка проведена', COMPLETED: 'Обмен завершён', CANCELLED: 'Игра отменена' } as Record<string, string>)[data.game.status] ?? data.game.status;
 
   return (
     <div className="section" style={{ paddingTop: 36 }}>
@@ -242,15 +251,15 @@ export default function OrgGameDashboardPage() {
             <span className="eyebrow">{data.game.organization?.name ?? 'Корпоративная игра'}</span>
             <h1 className="h2-section">{data.game.title}</h1>
             <p style={{ fontSize: 14, color: 'var(--color-ink-muted)', marginTop: 4 }}>
-              Статус: <strong>{data.game.status}</strong> • Тариф: <strong>{data.game.planCodeSnapshot}</strong> •
+              Статус: <strong>{gameStatus}</strong> • Тариф: <strong>{({ TEAM: 'Команда', BUSINESS: 'Бизнес', UNLIMITED: 'Безлимит' } as Record<string, string>)[data.game.planCodeSnapshot ?? ''] ?? data.game.planCodeSnapshot}</strong> •
               Участников: <strong>{data.participants.length}</strong>
               {data.game.maxParticipants ? ` / ${data.game.maxParticipants}` : ' (без лимита)'}
             </p>
           </div>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={handleExportCsv}>
-              <Download size={15} /> Выгрузить CSV
-            </button>
+            {activeSection === 'participants' && <button type="button" className="btn btn-secondary btn-sm" onClick={handleExportCsv}>
+              <Download size={15} /> Список сотрудников CSV
+            </button>}
             <Link href={`/account?gameId=${data.game.id}`} className="btn btn-primary btn-sm">
               Участвовать как игрок
             </Link>
@@ -278,6 +287,12 @@ export default function OrgGameDashboardPage() {
             )}
           </div>
         </div>
+
+        <nav className="org-section-tabs" aria-label="Разделы кабинета компании">
+          {([
+            ['overview', 'Обзор', Home], ['participants', 'Участники', Users], ['exchange', 'Жеребьёвка и доставка', ArrowLeftRight], ['settings', 'Настройки игры', Settings2], ['documents', 'Документы', FileText],
+          ] as const).map(([key, title, Icon]) => <button key={key} type="button" aria-pressed={activeSection === key} className={activeSection === key ? 'active' : ''} onClick={() => setSection(key)}><Icon size={16} />{title}{key === 'participants' && <span>{data.participants.length}</span>}</button>)}
+        </nav>
 
         {notice && (
           <div className="alert alert-success" style={{ marginBottom: 18 }}>
@@ -309,6 +324,7 @@ export default function OrgGameDashboardPage() {
           </div>
         )}
 
+        {activeSection === 'overview' && (<>
         <div className="grid-2" style={{ marginBottom: 24 }}>
           {/* Invite Link & QR */}
           <div className="card" style={{ display: 'flex', gap: 20, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -373,7 +389,11 @@ export default function OrgGameDashboardPage() {
           </div>
         </div>
 
-        <CompanyGameSettings api={gameApi} editable={data.access.canEdit && !['DRAWN', 'COMPLETED', 'CANCELLED'].includes(data.game.status)} onSaved={loadData} />
+        </>)}
+
+        {activeSection === 'settings' && <CompanyGameSettings api={gameApi} editable={data.access.canEdit && !['DRAWN', 'COMPLETED', 'CANCELLED'].includes(data.game.status)} onSaved={loadData} />}
+        {activeSection === 'exchange' && <OrganizerExchange key={gameId} gameId={gameId} adminMode={mode} />}
+        {activeSection === 'participants' && (<>
         {newCredentials && <div className="alert alert-info" style={{ marginBottom: 18 }}><div>
           <strong>Новый доступ сотрудника — сохраните и передайте лично</strong>
           <p>Логин: <code>{newCredentials.login}</code></p><p>Новый пароль: <code>{newCredentials.password}</code></p>
@@ -384,7 +404,7 @@ export default function OrgGameDashboardPage() {
         <div className="card" style={{ marginBottom: 24 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
             <Users size={18} color="#174D3D" />
-            <h2 className="h3-card">Участники и прогресс (без кодов выдачи и адресов)</h2>
+            <h2 className="h3-card">Участники и заявки</h2>
           </div>
           <div className="table-wrap">
             <table className="table">
@@ -419,6 +439,8 @@ export default function OrgGameDashboardPage() {
           </div>
         </div>
 
+        </>)}
+        {activeSection === 'documents' && (<>
         {/* Financial Documents (ТС-00000001 / ТСА-0000001) */}
         <div className="card">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
@@ -467,6 +489,7 @@ export default function OrgGameDashboardPage() {
             </table>
           </div>
         </div>
+        </>)}
       </div>
     </div>
   );
