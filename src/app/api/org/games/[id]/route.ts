@@ -1,3 +1,4 @@
+import { technicalErrorResponse } from '@/lib/technical-errors';
 import { assertOrgGameAccess } from '@/lib/org-game-access';
 import { corporateExpiry, requireCorporateTerm } from '@/lib/corporate-access';
 import { NextRequest, NextResponse } from 'next/server';
@@ -107,8 +108,8 @@ export async function GET(
     if (error instanceof AuthError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    console.error('Get org game error:', error);
-    return NextResponse.json({ error: 'Ошибка загрузки кабинета организатора' }, { status: 500 });
+
+    return technicalErrorResponse(error, '/api/org/games/[id]', 'Ошибка загрузки кабинета организатора', 'GET');
   }
 }
 
@@ -262,7 +263,7 @@ export async function PATCH(
     if (error instanceof AuthError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    console.error('Patch org game error:', error);
-    return NextResponse.json({ error: 'Не удалось обновить корпоративную игру' }, { status: 500 });
+
+    return technicalErrorResponse(error, '/api/org/games/[id]', 'Не удалось обновить корпоративную игру', 'PATCH');
   }
 }

@@ -1,3 +1,4 @@
+import { technicalErrorResponse } from '@/lib/technical-errors';
 import { NextRequest, NextResponse } from 'next/server';
 import { AuthError, requireUser } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
@@ -60,6 +61,6 @@ export async function POST(req: NextRequest, context: Context) {
 
 function handleError(error: unknown) {
   if (error instanceof AuthError) return NextResponse.json({ error: error.message }, { status: error.status, headers });
-  console.error('Pickup details error:', error instanceof Error ? error.name : 'Unknown error');
-  return NextResponse.json({ error: 'Не удалось сохранить данные получения' }, { status: 500, headers });
+
+  return technicalErrorResponse(error, '/api/assignments/[id]/pickup-details', 'Не удалось сохранить данные получения', 'UNKNOWN');
 }

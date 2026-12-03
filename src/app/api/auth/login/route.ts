@@ -1,3 +1,4 @@
+import { technicalErrorResponse } from '@/lib/technical-errors';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
@@ -49,7 +50,7 @@ export async function POST(req: NextRequest) {
       },
     });
   } catch (error) {
-    console.error('Login error:', error);
-    return NextResponse.json({ error: 'Ошибка входа' }, { status: 500 });
+
+    return technicalErrorResponse(error, '/api/auth/login', 'Ошибка входа', 'POST');
   }
 }

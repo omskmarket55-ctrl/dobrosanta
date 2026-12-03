@@ -1,3 +1,4 @@
+import { technicalErrorResponse } from '@/lib/technical-errors';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { AuthError, requireUser } from '@/lib/auth';
@@ -100,7 +101,7 @@ export async function GET(
     if (error instanceof AuthError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    console.error('Pickup secret error:', error);
-    return NextResponse.json({ error: 'Ошибка получения данных выдачи' }, { status: 500 });
+
+    return technicalErrorResponse(error, '/api/assignments/[id]/pickup', 'Ошибка получения данных выдачи', 'GET');
   }
 }

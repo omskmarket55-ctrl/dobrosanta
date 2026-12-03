@@ -1,3 +1,4 @@
+import { technicalErrorResponse } from '@/lib/technical-errors';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getDaDataApiKey } from '@/lib/settings';
@@ -104,7 +105,7 @@ export async function POST(req: NextRequest) {
       },
     });
   } catch (error) {
-    console.error('DaData lookup error:', error);
-    return NextResponse.json({ error: 'Не удалось выполнить поиск по ИНН' }, { status: 500 });
+
+    return technicalErrorResponse(error, '/api/dadata/party', 'Не удалось выполнить поиск по ИНН', 'POST');
   }
 }

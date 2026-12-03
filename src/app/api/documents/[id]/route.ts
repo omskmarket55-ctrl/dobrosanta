@@ -1,3 +1,4 @@
+import { technicalErrorResponse } from '@/lib/technical-errors';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { AuthError, isAdminRole, requireUser } from '@/lib/auth';
@@ -50,6 +51,6 @@ export async function GET(
     if (error instanceof AuthError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    return NextResponse.json({ error: 'Ошибка получения документа' }, { status: 500 });
+    return technicalErrorResponse(error, '/api/documents/[id]', 'Ошибка получения документа', 'GET');
   }
 }

@@ -946,3 +946,26 @@ textarea {
 .org-section-tabs button.active { background:#e8f0e9;color:var(--color-pine);font-weight:800; }
 .org-section-tabs button span { opacity:.65; }
 @media(max-width:640px) { .org-section-tabs {margin-top:20px;gap:3px;} .org-section-tabs button {padding:9px 10px;font-size:11px;} }
+
+/* Participant guidance and a compact, accessible mobile progress indicator. */
+.visually-hidden { position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0; }
+.participant-next {display:flex;align-items:center;gap:18px;padding:23px 25px;border:1px solid #cdded1;border-radius:20px;background:#edf4ef;}
+.participant-next-warning {background:#fbf5e9;border-color:#e8d7b6;}
+.participant-next-success {background:#eaf4ee;border-color:#c8dfcf;}
+.participant-next-icon {display:grid;place-items:center;width:46px;height:46px;flex-shrink:0;border-radius:14px;background:#ffffffa6;color:var(--color-pine);}
+.participant-next-copy {flex:1;min-width:0;}.participant-next-eyebrow {font-size:10px;text-transform:uppercase;letter-spacing:.1em;font-weight:700;color:var(--color-ink-subtle);}
+.participant-next h2 {font-size:20px;line-height:1.35;letter-spacing:-.025em;margin:4px 0 7px;}.participant-next p {font-size:13px;line-height:1.75;color:var(--color-ink-muted);}.participant-next .btn {max-width:260px;white-space:normal;text-align:center;flex-shrink:0;}
+.participant-next-deadline {display:flex;align-items:center;gap:6px;margin-top:8px;}
+.participant-progress-caption {font-size:12px;font-weight:700;margin-bottom:12px;color:var(--color-pine);}
+.participant-progress ol {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin:0;padding:0;list-style:none;}
+.participant-progress li {display:flex;align-items:center;gap:8px;min-width:0;color:var(--color-ink-subtle);font-size:12px;}
+.participant-stage-number {display:grid;place-items:center;flex-shrink:0;width:28px;height:28px;border-radius:50%;background:var(--color-frost);font-size:11px;font-weight:700;}
+.participant-progress .done .participant-stage-number {background:var(--color-pine);color:white;}.participant-progress .current {color:var(--color-pine);font-weight:700;}.participant-progress .current .participant-stage-number {background:#e5cfa7;box-shadow:0 0 0 3px #f7f0e2;}
+.account-game-dates {text-align:right;font-size:13px;color:var(--color-ink-muted);}
+.account-exchange-head {flex-wrap:wrap;gap:10px;}.account-page .badge {white-space:normal;}.account-page .card {min-width:0;}.account-page .btn {white-space:normal;}.account-page .card:focus-visible,.account-page [tabindex="-1"]:focus-visible {outline:2px solid var(--color-gold);outline-offset:5px;}
+.technical-journal-heading {display:flex;align-items:flex-start;justify-content:space-between;gap:18px;}.technical-journal-heading p {max-width:750px;color:var(--color-ink-muted);font-size:13px;line-height:1.8;margin-top:12px;}
+.technical-journal-filters {display:grid;grid-template-columns:1fr 1fr 2fr 2fr;gap:12px;margin:22px 0 16px;}.technical-journal label {display:grid;gap:7px;min-width:0;font-size:12px;color:var(--color-ink-muted);}.technical-journal select,.technical-journal input {min-width:0;width:100%;}
+.technical-journal-search {display:flex;align-items:flex-end;gap:12px;margin-bottom:18px;}.technical-journal-search label {flex:1;}.technical-journal-count {font-size:12px;color:var(--color-ink-subtle);margin:12px 0;}.technical-journal .table {min-width:850px;}.technical-journal small {display:block;font-size:10px;color:var(--color-ink-subtle);margin-top:5px;overflow-wrap:anywhere;}.technical-journal code {font-size:11px;overflow-wrap:anywhere;}.technical-journal-empty {padding:28px 0;color:var(--color-ink-muted);}.technical-journal .table-wrap {margin-bottom:16px;}
+.error-page-actions {display:flex;flex-wrap:wrap;gap:12px;margin-top:20px;}
+@media(max-width:900px){.participant-next {flex-wrap:wrap;}.participant-next .btn {margin-left:64px;max-width:none;}.participant-stage-label {font-size:11px;overflow-wrap:anywhere;}.technical-journal-filters {grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:640px){.participant-next {gap:12px;padding:19px 17px;align-items:flex-start;}.participant-next-icon {width:36px;height:36px;border-radius:10px;}.participant-next-copy {flex-basis:calc(100% - 48px);}.participant-next h2 {font-size:18px;}.participant-next .btn {margin-left:0;width:100%;}.participant-next p {font-size:12px;}.participant-progress ol {gap:7px;}.participant-progress li {justify-content:center;}.participant-stage-label {display:none;}.participant-stage-number {width:32px;height:32px;}.account-game-dates {text-align:left;font-size:12px;}.account-tabs {flex-wrap:nowrap;overflow-x:auto;}.account-tabs .tab-btn {flex-shrink:0;white-space:nowrap;font-size:12px;padding:8px 12px;}.account-page .h2-section {font-size:28px;}.account-exchange-head .badge {font-size:11px;max-width:100%;}.technical-journal-heading {flex-direction:column;}.technical-journal-filters {grid-template-columns:1fr;}.technical-journal-search {flex-wrap:wrap;}.technical-journal-search label {flex-basis:100%;}}

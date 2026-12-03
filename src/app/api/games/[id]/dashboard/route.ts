@@ -1,3 +1,5 @@
+import { loadPickupSummaries } from '@/lib/pickup-metadata';
+import { technicalErrorResponse } from '@/lib/technical-errors';
 import { allowedProviders } from '@/lib/corporate-options';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
@@ -54,7 +56,7 @@ export async function GET(
     const givingAssignment = await prisma.assignment.findFirst({
       where: { gameId: game.id, giverId: user.id, status: { not: 'CANCELLED' } },
       include: {
-        pair: { select: { id: true, status: true, holdReason: true, releasedAt: true } },
+        pair: { select: { id: true, status: true, holdReason: true, releasedAt: true, _count: { select: { tickets: { where: { status: { in: ['OPEN', 'IN_REVIEW'] } } } } } } },
         wish: {
           include: {
             budgetTier: true,
@@ -66,7 +68,7 @@ export async function GET(
           select: { id: true, stage: true, verification: true, description: true, createdAt: true },
         },
         pickupSecret: {
-          select: { id: true, storageUntil: true, version: true, revokedAt: true },
+          select: { id: true, detailsMetadata: true, storageUntil: true, version: true, revokedAt: true },
         },
       },
     });
@@ -85,7 +87,7 @@ export async function GET(
         verifiedAt: true,
         releasedAt: true,
         receivedAt: true,
-        pair: { select: { id: true, status: true, holdReason: true } },
+        pair: { select: { id: true, status: true, holdReason: true, _count: { select: { tickets: { where: { status: { in: ['OPEN', 'IN_REVIEW'] } } } } } } },
         giftOrder: {
           select: {
             provider: true,
@@ -95,6 +97,7 @@ export async function GET(
         },
         pickupSecret: {
           select: {
+            id: true, detailsMetadata: true,
             storageUntil: true,
             revokedAt: true,
           },
@@ -102,6 +105,8 @@ export async function GET(
       },
     });
 
+    const summaries = await loadPickupSummaries([givingAssignment?.pickupSecret, receivingAssignment?.pickupSecret].filter((s): s is NonNullable<typeof s> => Boolean(s)));
+    const pickupSummary = (secret: { id: string; storageUntil: Date | null; revokedAt: Date | null } | null) => secret ? { ...summaries.get(secret.id), storageUntil: secret.storageUntil?.toISOString() ?? null, revoked: Boolean(secret.revokedAt) } : null;
     return NextResponse.json({
       serverTime: new Date().toISOString(),
       game: {
@@ -124,13 +129,21 @@ export async function GET(
         (t) => game.allowedTierSlugs.length === 0 || game.allowedTierSlugs.includes(t.slug),
       ),
       myWish,
-      giving: givingAssignment,
+      giving: givingAssignment ? { ...givingAssignment,
+        pair: { id: givingAssignment.pair.id, status: givingAssignment.pair.status, holdReason: givingAssignment.pair.holdReason, releasedAt: givingAssignment.pair.releasedAt, openTicketsCount: givingAssignment.pair._count.tickets },
+        pickupSecret: givingAssignment.pickupSecret ? { id: givingAssignment.pickupSecret.id, storageUntil: givingAssignment.pickupSecret.storageUntil, version: givingAssignment.pickupSecret.version, revokedAt: givingAssignment.pickupSecret.revokedAt } : null,
+        pickupSummary: pickupSummary(givingAssignment.pickupSecret),
+      } : null,
       receiving: receivingAssignment
         ? {
             ...receivingAssignment,
+            pair: { id: receivingAssignment.pair.id, status: receivingAssignment.pair.status, holdReason: receivingAssignment.pair.holdReason, openTicketsCount: receivingAssignment.pair._count.tickets },
+            pickupSecret: receivingAssignment.pickupSecret ? { storageUntil: receivingAssignment.pickupSecret.storageUntil, revokedAt: receivingAssignment.pickupSecret.revokedAt } : null,
+            pickupSummary: pickupSummary(receivingAssignment.pickupSecret),
             canViewPickupSecret:
               receivingAssignment.status === 'RELEASED' &&
               receivingAssignment.pair.status === 'RELEASED' &&
+              receivingAssignment.pair._count.tickets === 0 &&
               Boolean(receivingAssignment.pickupSecret?.storageUntil) &&
               !receivingAssignment.pickupSecret?.revokedAt &&
               new Date(receivingAssignment.pickupSecret!.storageUntil!) > new Date(),
@@ -141,7 +154,7 @@ export async function GET(
     if (error instanceof AuthError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    console.error('Game dashboard error:', error);
-    return NextResponse.json({ error: 'Ошибка загрузки кабинета игры' }, { status: 500 });
+
+    return technicalErrorResponse(error, '/api/games/[id]/dashboard', 'Ошибка загрузки кабинета игры', 'GET');
   }
 }

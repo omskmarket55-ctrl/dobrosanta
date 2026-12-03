@@ -1,3 +1,4 @@
+import { technicalErrorResponse } from '@/lib/technical-errors';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { DeliveryMode } from '@prisma/client';
@@ -46,7 +47,7 @@ export async function GET() {
     if (error instanceof AuthError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    return NextResponse.json({ error: 'Ошибка загрузки корпоративных игр' }, { status: 500 });
+    return technicalErrorResponse(error, '/api/org/games', 'Ошибка загрузки корпоративных игр', 'GET');
   }
 }
 
@@ -223,7 +224,7 @@ export async function POST(req: NextRequest) {
     if (error instanceof AuthError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    console.error('Create corporate game error:', error);
-    return NextResponse.json({ error: 'Не удалось создать корпоративную игру' }, { status: 500 });
+
+    return technicalErrorResponse(error, '/api/org/games', 'Не удалось создать корпоративную игру', 'POST');
   }
 }

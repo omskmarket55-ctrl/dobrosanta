@@ -1,3 +1,4 @@
+import { technicalErrorResponse } from '@/lib/technical-errors';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
@@ -140,7 +141,7 @@ export async function POST(req: NextRequest) {
       { status: 201 },
     );
   } catch (error) {
-    console.error('Register error:', error);
-    return NextResponse.json({ error: 'Ошибка регистрации' }, { status: 500 });
+
+    return technicalErrorResponse(error, '/api/auth/register', 'Ошибка регистрации', 'POST');
   }
 }

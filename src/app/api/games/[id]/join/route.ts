@@ -1,3 +1,4 @@
+import { technicalErrorResponse } from '@/lib/technical-errors';
 import { requireCorporateTerm } from '@/lib/corporate-access';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -113,7 +114,7 @@ export async function POST(
     if (error instanceof AuthError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    console.error('Join game error:', error);
-    return NextResponse.json({ error: 'Не удалось вступить в игру' }, { status: 500 });
+
+    return technicalErrorResponse(error, '/api/games/[id]/join', 'Не удалось вступить в игру', 'POST');
   }
 }

@@ -1,3 +1,4 @@
+import { technicalErrorResponse } from '@/lib/technical-errors';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
@@ -197,7 +198,7 @@ export async function POST(req: NextRequest) {
     if (error instanceof AuthError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    console.error('Moderation error:', error);
-    return NextResponse.json({ error: 'Ошибка модерации' }, { status: 500 });
+
+    return technicalErrorResponse(error, '/api/admin/moderation', 'Ошибка модерации', 'POST');
   }
 }

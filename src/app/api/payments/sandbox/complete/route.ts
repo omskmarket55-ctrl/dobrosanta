@@ -1,3 +1,4 @@
+import { technicalErrorResponse } from '@/lib/technical-errors';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
@@ -55,8 +56,7 @@ export async function POST(req: NextRequest) {
   });
 
   if (!webhookRes.ok) {
-    const errText = await webhookRes.text();
-    return NextResponse.json({ error: `Webhook error: ${errText}` }, { status: 500 });
+    return technicalErrorResponse(new Error('Sandbox webhook request failed'), '/api/payments/sandbox/complete', 'Не удалось обработать тестовую оплату', 'POST');
   }
 
   return NextResponse.json({

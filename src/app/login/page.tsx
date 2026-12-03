@@ -1,10 +1,14 @@
 'use client';
 
+import { friendlyRequestError, monitoredFetch, responseJson } from '@/lib/client-diagnostics';
+
 import React, { useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { localReturnPath } from '@/lib/return-path';
 import { LogIn, AlertCircle } from 'lucide-react';
+
+const fetch = monitoredFetch('/login');
 
 function LoginForm() {
   const router = useRouter();
@@ -26,9 +30,9 @@ function LoginForm() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password }),
       });
-      const data = await res.json();
+      const data = await responseJson(res, '/login');
       if (!res.ok) {
-        setError(data.error ?? 'Ошибка входа');
+        setError(friendlyRequestError(data, 'Ошибка входа'));
         return;
       }
       router.push(nextUrl);

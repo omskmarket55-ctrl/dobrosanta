@@ -1,3 +1,4 @@
+import { technicalErrorResponse } from '@/lib/technical-errors';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
@@ -16,6 +17,6 @@ export async function POST(req: NextRequest, context: { params: Promise<{ id: st
     return NextResponse.json({ url: `/org/${game.id}?adminMode=${parsed.data.mode}` });
   } catch (error) {
     if (error instanceof AuthError) return NextResponse.json({ error: error.message }, { status: error.status });
-    return NextResponse.json({ error: 'Не удалось открыть кабинет' }, { status: 500 });
+    return technicalErrorResponse(error, '/api/admin/companies/[id]/access', 'Не удалось открыть кабинет', 'POST');
   }
 }

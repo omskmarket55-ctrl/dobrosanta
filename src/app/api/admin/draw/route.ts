@@ -1,3 +1,4 @@
+import { technicalErrorResponse } from '@/lib/technical-errors';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { AuthError, requireRole } from '@/lib/auth';
@@ -20,7 +21,7 @@ export async function GET(req: NextRequest) {
     if (error instanceof AuthError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    return NextResponse.json({ error: 'Ошибка предварительного расчёта' }, { status: 500 });
+    return technicalErrorResponse(error, '/api/admin/draw', 'Ошибка предварительного расчёта', 'GET');
   }
 }
 
@@ -39,7 +40,7 @@ export async function POST(req: NextRequest) {
     if (error instanceof AuthError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    console.error('Admin draw error:', error);
-    return NextResponse.json({ error: 'Ошибка выполнения жеребьёвки' }, { status: 500 });
+
+    return technicalErrorResponse(error, '/api/admin/draw', 'Ошибка выполнения жеребьёвки', 'POST');
   }
 }

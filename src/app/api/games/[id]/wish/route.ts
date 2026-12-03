@@ -1,3 +1,4 @@
+import { technicalErrorResponse } from '@/lib/technical-errors';
 import { allowedProviders } from '@/lib/corporate-options';
 import { requireCorporateTerm } from '@/lib/corporate-access';
 import { NextRequest, NextResponse } from 'next/server';
@@ -203,8 +204,8 @@ export async function POST(
     if (error instanceof AuthError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    console.error('Save wish error:', error);
-    return NextResponse.json({ error: 'Не удалось сохранить желание' }, { status: 500 });
+
+    return technicalErrorResponse(error, '/api/games/[id]/wish', 'Не удалось сохранить желание', 'POST');
   }
 }
 
@@ -241,6 +242,6 @@ export async function DELETE(
     if (error instanceof AuthError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    return NextResponse.json({ error: 'Не удалось отменить желание' }, { status: 500 });
+    return technicalErrorResponse(error, '/api/games/[id]/wish', 'Не удалось отменить желание', 'DELETE');
   }
 }

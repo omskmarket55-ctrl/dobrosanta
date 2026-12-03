@@ -1,3 +1,4 @@
+import { technicalErrorResponse } from '@/lib/technical-errors';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { verifyTBankWebhookToken } from '@/lib/tbank';
@@ -157,7 +158,7 @@ export async function POST(req: NextRequest) {
 
     return new NextResponse('OK', { status: 200 });
   } catch (error) {
-    console.error('T-Bank webhook error:', error);
-    return NextResponse.json({ error: 'Webhook processing error' }, { status: 500 });
+
+    return technicalErrorResponse(error, '/api/webhooks/tbank', 'Webhook processing error', 'POST');
   }
 }

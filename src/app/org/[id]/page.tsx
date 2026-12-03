@@ -1,5 +1,7 @@
 'use client';
 
+import { friendlyRequestError, monitoredFetch, responseJson } from '@/lib/client-diagnostics';
+
 import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -27,6 +29,8 @@ import {
   formatMskDate,
   formatRubles,
 } from '@/lib/format';
+
+const fetch = monitoredFetch('/org/[id]');
 
 interface OrgGameData {
   access: { isAdmin: boolean; canEdit: boolean };
@@ -93,7 +97,7 @@ export default function OrgGameDashboardPage() {
     setParticipantBusy(true); setError(null); setNewCredentials(null);
     try {
       const r = await fetch(gameApi, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(action === 'delete_wish' ? { action, wishId: id } : { action, membershipId: id }) });
-      const j = await r.json(); if (!r.ok) throw new Error(j.error);
+      const j = await responseJson(r, '/org/[id]'); if (!r.ok) throw new Error(j.error);
       if (action === 'reset_password') setNewCredentials({ login: j.login, password: j.password });
       else { setNotice('Заявка удалена. Сотрудник может подать новую.'); await loadData(); }
     } catch (e) { setError(e instanceof Error ? e.message : 'Не удалось выполнить действие'); } finally { setParticipantBusy(false); }
@@ -105,9 +109,9 @@ export default function OrgGameDashboardPage() {
     setInvoiceLoading(true);
     try {
       const res = await fetch(`/api/org/games/${gameId}/invoice`, { method: 'POST' });
-      const json = await res.json();
+      const json = await responseJson(res, '/org/[id]');
       if (!res.ok) {
-        setError(json.error ?? 'Не удалось сформировать счёт');
+        setError(friendlyRequestError(json, 'Не удалось сформировать счёт'));
         return;
       }
       window.location.assign(`/documents/${json.invoice.id}?type=invoice`);
@@ -121,9 +125,9 @@ export default function OrgGameDashboardPage() {
   const loadData = useCallback(async () => {
     setLoading(true);
     const res = await fetch(gameApi);
-    const json = await res.json();
+    const json = await responseJson(res, '/org/[id]');
     if (!res.ok) {
-      setError(json.error ?? 'Нет доступа к кабинету организатора');
+      setError(friendlyRequestError(json, 'Нет доступа к кабинету организатора'));
       setLoading(false);
       return;
     }
@@ -172,9 +176,9 @@ export default function OrgGameDashboardPage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'run_draw' }),
     });
-    const json = await res.json();
+    const json = await responseJson(res, '/org/[id]');
     if (!res.ok) {
-      setError(json.error ?? 'Не удалось запустить жеребьёвку');
+      setError(friendlyRequestError(json, 'Не удалось запустить жеребьёвку'));
       return;
     }
     setNotice(
@@ -274,11 +278,11 @@ export default function OrgGameDashboardPage() {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ targetPlanCode: nextPlan, paymentMethod: 'TBANK_CARD' }),
                   });
-                  const j = await res.json();
+                  const j = await responseJson(res, '/org/[id]');
                   if (j.paymentUrl) {
                     window.location.href = j.paymentUrl;
                   } else {
-                    setError(j.error ?? 'Ошибка повышения тарифа');
+                    setError(friendlyRequestError(j, 'Ошибка повышения тарифа'));
                   }
                 }}
               >

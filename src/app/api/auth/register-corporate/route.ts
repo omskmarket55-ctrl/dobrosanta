@@ -1,3 +1,4 @@
+import { technicalErrorResponse } from '@/lib/technical-errors';
 import { randomUUID } from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { NextRequest, NextResponse } from 'next/server';
@@ -43,7 +44,7 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     if (error instanceof AuthError) return NextResponse.json({ error: error.message }, { status: error.status });
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') return NextResponse.json({ error: 'Email или телефон уже используется. Войдите в существующий аккаунт.' }, { status: 409 });
-    console.error('Corporate registration:', error);
-    return NextResponse.json({ error: 'Не удалось зарегистрироваться в игре компании' }, { status: 500 });
+
+    return technicalErrorResponse(error, '/api/auth/register-corporate', 'Не удалось зарегистрироваться в игре компании', 'POST');
   }
 }

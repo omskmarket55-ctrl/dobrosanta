@@ -1,3 +1,4 @@
+import { technicalErrorResponse } from '@/lib/technical-errors';
 import { requireCorporateTerm } from '@/lib/corporate-access';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -134,7 +135,7 @@ export async function POST(
     if (error instanceof AuthError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    console.error('Upgrade error:', error);
-    return NextResponse.json({ error: 'Не удалось оформить повышение тарифа' }, { status: 500 });
+
+    return technicalErrorResponse(error, '/api/org/games/[id]/upgrade', 'Не удалось оформить повышение тарифа', 'POST');
   }
 }

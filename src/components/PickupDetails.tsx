@@ -1,9 +1,13 @@
 'use client';
 
+import { friendlyRequestError, monitoredFetch, responseJson } from '@/lib/client-diagnostics';
+
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { AlertCircle, Upload, RefreshCw } from 'lucide-react';
 import { MAX_PICKUP_QR_BYTES, PICKUP_QR_WARNING, pickupQrTiming } from '@/lib/pickup-time';
 import { formatMskDate } from '@/lib/format';
+
+const fetch = monitoredFetch('/account');
 
 export interface PickupViewData {
   pickupCode: string;
@@ -46,8 +50,8 @@ export function PickupDetailsForm({ assignmentId, onSaved }: { assignmentId: str
     const controller = new AbortController();
     fetch(`/api/assignments/${assignmentId}/pickup-details`, { signal: controller.signal, cache: 'no-store' })
       .then(async res => {
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? 'Не удалось загрузить данные получения');
+        const data = await responseJson(res, '/account');
+        if (!res.ok) throw new Error(friendlyRequestError(data, 'Не удалось загрузить данные получения'));
         setSaved(data); setCode(data.pickupCode);
       }).catch(e => { if (!controller.signal.aborted) setError(e.message); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
@@ -79,8 +83,8 @@ export function PickupDetailsForm({ assignmentId, onSaved }: { assignmentId: str
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ pickupCode: code, ...(qr !== undefined ? { pickupQr: qr } : {}) }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? 'Не удалось сохранить данные получения');
+      const data = await responseJson(res, '/account');
+      if (!res.ok) throw new Error(friendlyRequestError(data, 'Не удалось сохранить данные получения'));
       setSaved(data); setCode(data.pickupCode); setQr(undefined); setWarning(data.warning);
       onSaved(data.message);
     } catch (e) { setError(e instanceof Error ? e.message : 'Не удалось сохранить данные получения'); }

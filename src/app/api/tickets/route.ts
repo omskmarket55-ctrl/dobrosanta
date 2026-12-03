@@ -1,3 +1,4 @@
+import { technicalErrorResponse } from '@/lib/technical-errors';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
@@ -22,7 +23,7 @@ export async function GET() {
     if (error instanceof AuthError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    return NextResponse.json({ error: 'Ошибка загрузки обращений' }, { status: 500 });
+    return technicalErrorResponse(error, '/api/tickets', 'Ошибка загрузки обращений', 'GET');
   }
 }
 
@@ -66,6 +67,6 @@ export async function POST(req: NextRequest) {
     if (error instanceof AuthError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    return NextResponse.json({ error: 'Не удалось отправить обращение' }, { status: 500 });
+    return technicalErrorResponse(error, '/api/tickets', 'Не удалось отправить обращение', 'POST');
   }
 }

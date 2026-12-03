@@ -1,3 +1,4 @@
+import { technicalErrorResponse } from '@/lib/technical-errors';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
@@ -67,8 +68,8 @@ export async function GET() {
       publicDonors,
     });
   } catch (error) {
-    console.error('Charity GET error:', error);
-    return NextResponse.json({ error: 'Ошибка загрузки отчётов помощи' }, { status: 500 });
+
+    return technicalErrorResponse(error, '/api/charity', 'Ошибка загрузки отчётов помощи', 'GET');
   }
 }
 
@@ -172,7 +173,7 @@ export async function POST(req: NextRequest) {
       { status: 201 },
     );
   } catch (error) {
-    console.error('Charity POST error:', error);
-    return NextResponse.json({ error: 'Не удалось создать взнос' }, { status: 500 });
+
+    return technicalErrorResponse(error, '/api/charity', 'Не удалось создать взнос', 'POST');
   }
 }

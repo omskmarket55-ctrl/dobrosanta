@@ -1,3 +1,4 @@
+import { technicalErrorResponse } from '@/lib/technical-errors';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
@@ -30,7 +31,7 @@ export async function GET() {
     if (error instanceof AuthError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    return NextResponse.json({ error: 'Ошибка загрузки настроек почты' }, { status: 500 });
+    return technicalErrorResponse(error, '/api/admin/email-settings', 'Ошибка загрузки настроек почты', 'GET');
   }
 }
 
@@ -129,7 +130,7 @@ export async function POST(req: NextRequest) {
     if (error instanceof AuthError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    return NextResponse.json({ error: 'Ошибка сохранения настроек почты' }, { status: 500 });
+    return technicalErrorResponse(error, '/api/admin/email-settings', 'Ошибка сохранения настроек почты', 'POST');
   }
 }
 
@@ -158,6 +159,6 @@ export async function PUT(req: NextRequest) {
     if (error instanceof AuthError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    return NextResponse.json({ error: 'Ошибка проверки SMTP' }, { status: 500 });
+    return technicalErrorResponse(error, '/api/admin/email-settings', 'Ошибка проверки SMTP', 'PUT');
   }
 }

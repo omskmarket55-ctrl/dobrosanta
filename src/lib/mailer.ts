@@ -1,3 +1,4 @@
+import { reportTechnicalError } from './technical-errors';
 import nodemailer from 'nodemailer';
 import { prisma } from './prisma';
 import { decryptPickupSecret } from './crypto';
@@ -91,9 +92,8 @@ export async function sendMail(options: SendMailOptions): Promise<SendMailResult
 
     return { sent: true };
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Ошибка отправки SMTP';
-    console.error('SMTP sendMail error:', message);
-    return { sent: false, error: message };
+    const errorId = await reportTechnicalError(err, '/service/mail');
+    return { sent: false, error: `Не удалось отправить письмо. Номер ошибки: ${errorId}` };
   }
 }
 
@@ -138,9 +138,7 @@ export async function sendTestEmail(to: string): Promise<SendMailResult> {
 
     return { sent: true };
   } catch (err) {
-    return {
-      sent: false,
-      error: err instanceof Error ? err.message : 'Не удалось подключиться к SMTP-серверу',
-    };
+    const errorId = await reportTechnicalError(err, '/service/mail');
+    return { sent: false, error: `Не удалось проверить подключение к почте. Номер ошибки: ${errorId}` };
   }
 }

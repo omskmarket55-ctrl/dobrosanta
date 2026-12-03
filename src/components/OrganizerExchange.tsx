@@ -1,11 +1,15 @@
 'use client';
 
+import { friendlyRequestError, monitoredFetch, responseJson } from '@/lib/client-diagnostics';
+
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, ArrowLeftRight, ArrowRight, Bell, Check, Clock, Download, FileText, Gift, Grid2X2, List, Lock, MapPin, Package, QrCode, RefreshCw, Search, Users, X } from 'lucide-react';
 import { ASSIGNMENT_STATUS_LABELS, formatMskDate, formatShortMskDate } from '@/lib/format';
 import { PROVIDER_NAMES } from '@/lib/corporate-options';
 import { countLabel, csvCell, exchangeStats, finishedPair, pairIssues, pairLabel, pairMatchesFilter, qrExpired, receivedGift, reminderForGift, shippedGift, type ExchangeFilter, type ExchangeGift, type ExchangePair, type ExchangePayload } from '@/lib/organizer-exchange';
 import './organizer-exchange.css';
+
+const fetch = monitoredFetch('/org/[id]');
 
 const filters: Array<[ExchangeFilter, string]> = [['all', 'Все пары'], ['attention', 'Требуют внимания'], ['notshipped', 'Не отправлены'], ['ready', 'Готовы к выдаче'], ['completed', 'Обмен завершён']];
 const displayDate = (date: string | null) => date ? formatMskDate(date) : 'Пока не указано';
@@ -50,10 +54,10 @@ export default function OrganizerExchange({ gameId, adminMode }: { gameId: strin
     setRefreshing(true);
     try {
       const res = await fetch(api, { signal, cache: 'no-store' });
-      const json = await res.json();
+      const json = await responseJson(res, '/org/[id]');
       if (!res.ok) {
         if ([401, 403, 404].includes(res.status)) { setData(null); setSelectedId(null); }
-        throw new Error(json.error ?? 'Не удалось загрузить обмены');
+        throw new Error(friendlyRequestError(json, 'Не удалось загрузить обмены'));
       }
       if (!signal?.aborted) { setData(json); setOffset(Date.parse(json.serverTime) - Date.now()); setClock(Date.now()); setError(null); }
     } catch (e) { if (!signal?.aborted) setError(e instanceof Error ? e.message : 'Не удалось загрузить обмены'); }
@@ -97,7 +101,7 @@ export default function OrganizerExchange({ gameId, adminMode }: { gameId: strin
     setSending(true); setFeedback(null);
     try {
       const res = await fetch(api, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ assignmentId: g.id }) });
-      const json = await res.json(); if (!res.ok) throw new Error(json.error ?? 'Не удалось отправить напоминание');
+      const json = await responseJson(res, '/org/[id]'); if (!res.ok) throw new Error(friendlyRequestError(json, 'Не удалось отправить напоминание'));
       setFeedback({ text: json.message });
     } catch (e) { setFeedback({ text: e instanceof Error ? e.message : 'Ошибка отправки', error: true }); }
     finally { setSending(false); }

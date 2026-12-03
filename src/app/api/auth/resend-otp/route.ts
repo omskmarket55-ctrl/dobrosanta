@@ -1,3 +1,4 @@
+import { technicalErrorResponse } from '@/lib/technical-errors';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { AuthError, requireUser } from '@/lib/auth';
@@ -54,6 +55,6 @@ export async function POST() {
     if (error instanceof AuthError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    return NextResponse.json({ error: 'Не удалось отправить код' }, { status: 500 });
+    return technicalErrorResponse(error, '/api/auth/resend-otp', 'Не удалось отправить код', 'POST');
   }
 }

@@ -779,3 +779,18 @@ model PlatformSettings {
 }
 
 
+
+// Controlled diagnostics only: no exception messages, request bodies, identities or secrets.
+model TechnicalError {
+  id           String   @id @default(uuid())
+  source       String
+  operation    String
+  method       String
+  code         String
+  providerCode String?
+  status       Int
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([operation, createdAt])
+}

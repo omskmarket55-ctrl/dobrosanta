@@ -37,6 +37,7 @@ export function formatShortMskDate(dateInput: Date | string): string {
 }
 
 export const WISH_STATUS_LABELS: Record<string, string> = {
+  NO_WISH: 'Желание ещё не подано',
   DRAFT: 'Черновик',
   PENDING_REVIEW: 'На проверке',
   ACTIVE: 'Участвует в жеребьёвке',
@@ -68,3 +69,11 @@ export const PROVIDER_LABELS: Record<string, string> = {
   WILDBERRIES: 'Wildberries (на проверке)',
   CORPORATE_OFFLINE: 'Корпоративный обмен в офисе',
 };
+
+export function humanExchangeReason(reason?: string | null): string {
+  return reason?.replace(/\b(INVALID_CODE|DAMAGE|FRAUD|DECLINE|DELAY|CORPORATE|OTHER)\b/g, code => ({ INVALID_CODE: 'неверный код получения', DAMAGE: 'повреждение подарка', FRAUD: 'проверка добросовестности', DECLINE: 'отказ от исполнения', DELAY: 'задержка доставки', CORPORATE: 'вопрос компании', OTHER: 'другой вопрос' }[code] ?? code)) ?? 'Ожидайте решения поддержки.';
+}
+
+export const GAME_STATUS_LABELS: Record<string, string> = { DRAFT: 'Черновик', AWAITING_PAYMENT: 'Ожидает оплаты', OPEN: 'Приём заявок открыт', LOCKED: 'Приём заявок закрыт', DRAWN: 'Жеребьёвка проведена', COMPLETED: 'Обмен завершён', CANCELLED: 'Игра отменена' };
+export const PLAN_LABELS: Record<string, string> = { TEAM: 'Команда', BUSINESS: 'Бизнес', UNLIMITED: 'Безлимит' };
+export const DONATION_STATUS_LABELS: Record<string, string> = { PENDING: 'Ожидает подтверждения', CONFIRMED: 'Подтверждён', REFUNDED: 'Возвращён', FAILED: 'Не выполнен' };

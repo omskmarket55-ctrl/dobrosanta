@@ -1,5 +1,7 @@
 'use client';
 
+import { friendlyRequestError, monitoredFetch, responseJson } from '@/lib/client-diagnostics';
+
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -7,6 +9,8 @@ import { ArrowRight, Pause, Play, RotateCcw } from 'lucide-react';
 import { Logo } from '@/components/Logo';
 import { InvitationGlobe } from '@/components/InvitationGlobe';
 import styles from './invitation.module.css';
+
+const fetch = monitoredFetch('/join/[token]');
 
 interface InviteGame {
   id: string;
@@ -47,8 +51,8 @@ export default function JoinCorporatePage() {
     setError(null);
     fetch(`/api/join/${encodeURIComponent(token)}`, { signal: controller.signal, cache: 'no-store' })
       .then(async res => {
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error ?? 'Не удалось открыть приглашение');
+        const data = await responseJson(res, '/join/[token]');
+        if (!res.ok) throw new Error(friendlyRequestError(data, 'Не удалось открыть приглашение'));
         setGame(data.game);
       })
       .catch(e => {
@@ -74,8 +78,8 @@ export default function JoinCorporatePage() {
         router.push(`/register?next=${encodeURIComponent(returnToInvite)}`);
         return;
       }
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error ?? 'Не удалось вступить в игру');
+      const json = await responseJson(res, '/join/[token]');
+      if (!res.ok) throw new Error(friendlyRequestError(json, 'Не удалось вступить в игру'));
       router.push(`/account?gameId=${game.id}`);
     } catch (e) {
       setError(e instanceof TypeError || e instanceof SyntaxError ? 'Не удалось подключиться. Попробуйте ещё раз.' : e instanceof Error ? e.message : 'Не удалось подключиться. Попробуйте ещё раз.');

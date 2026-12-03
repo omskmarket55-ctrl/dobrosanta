@@ -15,10 +15,12 @@ import {
   Building2,
   Search,
 } from 'lucide-react';
+import TechnicalErrorJournal from '@/components/TechnicalErrorJournal';
 import AdminCompanies from '@/components/AdminCompanies';
 import { formatMskDate, formatRubles } from '@/lib/format';
 
 interface AdminData {
+  access: { canViewTechnicalErrors: boolean };
   metrics: {
     usersCount: number;
     gamesCount: number;
@@ -98,8 +100,8 @@ export default function AdminPage() {
   const [data, setData] = useState<AdminData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [tab, setTab] = useState<'draw' | 'moderation' | 'finance' | 'tickets' | 'email' | 'company' | 'companies' | 'audit'>('draw');
-  useEffect(() => { if (new URLSearchParams(window.location.search).get('section') === 'companies') setTab('companies'); }, []);
+  const [tab, setTab] = useState<'draw' | 'moderation' | 'finance' | 'tickets' | 'email' | 'company' | 'companies' | 'audit' | 'errors'>('draw');
+  useEffect(() => { const section = new URLSearchParams(window.location.search).get('section'); if (section === 'companies' || section === 'errors') setTab(section); }, []);
   const [busy, setBusy] = useState(false);
 
   const [smtp, setSmtp] = useState({
@@ -207,7 +209,7 @@ export default function AdminPage() {
     if (res.ok) {
       setNotice(
         json.releaseResult?.released
-          ? 'Доказательство подтверждено! Обе стороны READY_VERIFIED — данные выдачи атомарно открыты!'
+          ? 'Доставка подтверждена. Оба подарка проверены — данные получения открыты участникам.'
           : `Решение по доказательству сохранено (${decision}).`,
       );
       await loadOverview();
@@ -351,12 +353,15 @@ export default function AdminPage() {
           <button type="button" className={`tab-btn ${tab === 'company' ? 'tab-btn-active' : ''}`} onClick={() => setTab('company')}>
             <Building2 size={14} style={{ marginRight: 6 }} /> Реквизиты оператора и DaData
           </button>
+          {data.access?.canViewTechnicalErrors && <button type="button" className={`tab-btn ${tab === 'errors' ? 'tab-btn-active' : ''}`} onClick={() => setTab('errors')}><AlertCircle size={14} style={{ marginRight: 6 }} />Технические ошибки</button>}
           <button type="button" className={`tab-btn ${tab === 'audit' ? 'tab-btn-active' : ''}`} onClick={() => setTab('audit')}>
             <History size={14} style={{ marginRight: 6 }} /> Аудит
           </button>
         </div>
 
         {tab === 'companies' && <AdminCompanies />}
+        {tab === 'errors' && data.access?.canViewTechnicalErrors && <TechnicalErrorJournal />}
+
 
         {tab === 'draw' && data.publicDrawPreview && (
           <div className="card">
@@ -507,7 +512,7 @@ export default function AdminPage() {
                     disabled={busy}
                     onClick={() => handleResolveTicket(t.id)}
                   >
-                    Закрыть спор и снять HOLD
+                    Закрыть спор и возобновить обмен
                   </button>
                 </div>
               ))

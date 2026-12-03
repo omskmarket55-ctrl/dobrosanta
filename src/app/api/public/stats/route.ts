@@ -1,3 +1,4 @@
+import { technicalErrorResponse } from '@/lib/technical-errors';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 
@@ -164,7 +165,7 @@ export async function GET() {
       },
     });
   } catch (error) {
-    console.error('Public stats error:', error);
-    return NextResponse.json({ error: 'Не удалось загрузить статистику' }, { status: 500 });
+
+    return technicalErrorResponse(error, '/api/public/stats', 'Не удалось загрузить статистику', 'GET');
   }
 }

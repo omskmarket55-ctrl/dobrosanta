@@ -1,7 +1,11 @@
 'use client';
 
+import { friendlyRequestError, monitoredFetch, responseJson } from '@/lib/client-diagnostics';
+
+import { participantNextStep, participantProgress, type ParticipantAction, type ParticipantPickup } from '@/lib/participant-guidance';
+import { ParticipantNextAction, ParticipantProgress } from '@/components/ParticipantGuidance';
 import { PROVIDER_NAMES } from '@/lib/corporate-options';
-import React, { useEffect, useState, useCallback, Suspense } from 'react';
+import React, { useEffect, useState, useCallback, useRef, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -20,6 +24,10 @@ import {
 } from 'lucide-react';
 import {
   ASSIGNMENT_STATUS_LABELS,
+  humanExchangeReason,
+  GAME_STATUS_LABELS,
+  PLAN_LABELS,
+  DONATION_STATUS_LABELS,
   PROVIDER_LABELS,
   WISH_STATUS_LABELS,
   formatMskDate,
@@ -27,6 +35,8 @@ import {
 } from '@/lib/format';
 import { GiftBoxReveal, ConfettiBurst } from '@/components/GiftBoxReveal';
 import { PickupDetailsForm, PickupDetailsView, type PickupViewData } from '@/components/PickupDetails';
+
+const fetch = monitoredFetch('/account');
 
 interface MePayload {
   user: {
@@ -124,7 +134,7 @@ interface DashboardPayload {
     status: string;
     acceptDeadlineAt: string;
     shipDeadlineAt: string;
-    pair: { id: string; status: string; holdReason: string | null };
+    pair: { id: string; status: string; holdReason: string | null; openTicketsCount?: number };
     wish: {
       title: string;
       description: string;
@@ -134,13 +144,16 @@ interface DashboardPayload {
       budgetTier: { title: string };
       pickupPoint: { city: string; region: string; provider: string; address: string } | null;
     };
+    pickupSummary?: ParticipantPickup | null;
+    evidences?: Array<{ stage: string; verification: string; createdAt: string }>;
     giftOrder: { provider: string; maskedOrderRef: string; storageUntil: string | null } | null;
   } | null;
   receiving: {
     id: string;
     status: string;
     canViewPickupSecret: boolean;
-    pair: { id: string; status: string; holdReason: string | null };
+    pickupSummary?: ParticipantPickup | null;
+    pair: { id: string; status: string; holdReason: string | null; openTicketsCount?: number };
     giftOrder: { provider: string; estimatedArrival: string | null; storageUntil: string | null } | null;
   } | null;
 }
@@ -156,6 +169,13 @@ function AccountContent() {
   const [dashboard, setDashboard] = useState<DashboardPayload | null>(null);
   const [tab, setTab] = useState<'exchange' | 'notifications' | 'corporate' | 'donations'>('exchange');
   const [loading, setLoading] = useState(true);
+  const [nextBusy, setNextBusy] = useState(false);
+  const [clock, setClock] = useState(Date.now());
+  const [clockOffset, setClockOffset] = useState(0);
+  const dashboardSequence = useRef(0);
+  const activeGameId = useRef(selectedGameId);
+  useEffect(() => { activeGameId.current = selectedGameId; }, [selectedGameId]);
+  useEffect(() => { const timer = window.setInterval(() => setClock(Date.now()), 15000); return () => window.clearInterval(timer); }, []);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Interactive Gift Box reveal & confetti
@@ -204,8 +224,10 @@ function AccountContent() {
   });
 
   const loadMe = useCallback(async () => {
+    try {
     const res = await fetch('/api/me');
-    const data = (await res.json()) as MePayload;
+    const data = (await responseJson(res, '/account')) as MePayload & { error?: string; errorId?: string };
+    if (!res.ok) throw new Error(friendlyRequestError(data, 'Не удалось загрузить кабинет'));
     if (!data.user) {
       router.push('/login?next=/account');
       return;
@@ -218,28 +240,33 @@ function AccountContent() {
         setSelectedGameId(data.memberships[0].gameId);
       } else if (!data.user.corporateOnly) {
         const statsRes = await fetch('/api/public/stats');
-        const stats = await statsRes.json();
+        const stats = await responseJson(statsRes, '/account');
         if (stats.publicGame?.id) {
           setSelectedGameId(stats.publicGame.id);
         }
       }
     }
     setLoading(false);
+    } catch (error) { setLoading(false); setMessage({ type: 'error', text: error instanceof Error ? error.message : 'Не удалось загрузить кабинет. Проверьте соединение и повторите попытку.' }); }
   }, [router, selectedGameId]);
 
   const loadDashboard = useCallback(
-    async (gameId: string) => {
-      const res = await fetch(`/api/games/${gameId}/dashboard`);
-      if (!res.ok) return;
-      const data = (await res.json()) as DashboardPayload;
+    async (gameId: string, preserveForms = false, signal?: AbortSignal) => {
+      const sequence = ++dashboardSequence.current;
+      try {
+      const res = await fetch(`/api/games/${gameId}/dashboard`, { signal });
+      const data = (await responseJson(res, '/account')) as DashboardPayload & { error?: string; errorId?: string };
+      if (signal?.aborted || gameId !== activeGameId.current || sequence !== dashboardSequence.current) return;
+      if (!res.ok) { if (res.status === 401) { setDashboard(null); router.push('/login?next=' + encodeURIComponent('/account?gameId=' + gameId)); return; } if ([403, 404].includes(res.status)) setDashboard(null); throw new Error(friendlyRequestError(data, 'Не удалось загрузить игру')); }
+      setClockOffset(Date.parse(data.serverTime) - Date.now()); setClock(Date.now());
       setDashboard(data);
-      setShipForm(prev => ({ ...prev, provider: data.giving?.wish.pickupPoint?.provider ?? data.game.allowedProviders[0] }));
+      if (!preserveForms) setShipForm(prev => ({ ...prev, provider: data.giving?.wish.pickupPoint?.provider ?? data.game.allowedProviders[0] }));
 
       if (data.giving && data.giving.status !== 'ASSIGNED') {
         setBoxOpened(true);
       }
 
-      if (data.myWish) {
+      if (!preserveForms && data.myWish) {
         setWishForm({
           budgetTierId: data.myWish.budgetTierId,
           title: data.myWish.title,
@@ -254,7 +281,7 @@ function AccountContent() {
           externalId: data.myWish.pickupPoint?.externalId ?? '',
           altAddress: data.myWish.pickupPoint?.altAddress ?? '',
         });
-      } else if (data.budgetTiers.length > 0) {
+      } else if (!preserveForms && data.budgetTiers.length > 0) {
         const preselected = data.budgetTiers.find((t) => t.slug === requestedTierSlug);
         setWishForm((prev) => ({
           ...prev,
@@ -265,8 +292,9 @@ function AccountContent() {
           address: data.game.allowedProviders[0] === 'CORPORATE_OFFLINE' ? data.game.officeAddress || 'Офис компании' : '',
         }));
       }
+      } catch (error) { if (!signal?.aborted && gameId === activeGameId.current && sequence === dashboardSequence.current) setMessage({ type: 'error', text: error instanceof Error ? error.message : 'Не удалось обновить игру. Проверьте соединение.' }); }
     },
-    [requestedTierSlug],
+    [requestedTierSlug, router],
   );
 
   useEffect(() => {
@@ -276,13 +304,17 @@ function AccountContent() {
   useEffect(() => {
     setPickupReveal(null);
     if (selectedGameId) {
-      loadDashboard(selectedGameId);
+      const controller = new AbortController();
+      void loadDashboard(selectedGameId, false, controller.signal);
+      const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void loadDashboard(selectedGameId, true, controller.signal); }, 60000);
+      return () => { window.clearInterval(timer); controller.abort(); };
     }
   }, [selectedGameId, loadDashboard]);
 
   const handleSaveWish = async (saveAsDraft = false) => {
     if (!selectedGameId) return;
     setMessage(null);
+    try {
     const productLinks = wishForm.link1.trim() ? [wishForm.link1.trim()] : [];
     const res = await fetch(`/api/games/${selectedGameId}/wish`, {
       method: 'POST',
@@ -307,27 +339,29 @@ function AccountContent() {
           : undefined,
       }),
     });
-    const data = await res.json();
+    const data = await responseJson(res, '/account');
     if (!res.ok) {
-      setMessage({ type: 'error', text: data.error ?? 'Не удалось сохранить желание' });
+      setMessage({ type: 'error', text: friendlyRequestError(data, 'Не удалось сохранить желание') });
       return;
     }
     setMessage({ type: 'success', text: data.notice ?? 'Желание сохранено!' });
     setWizardOpen(false);
     await loadDashboard(selectedGameId);
     await loadMe();
+    } catch { setMessage({ type: 'error', text: 'Не удалось отправить данные. Проверьте соединение и повторите попытку. Введённые значения сохранены на странице.' }); }
   };
 
   const handleAssignmentAction = async (assignmentId: string, body: Record<string, unknown>) => {
     setMessage(null);
+    try {
     const res = await fetch(`/api/assignments/${assignmentId}/action`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
-    const data = await res.json();
+    const data = await responseJson(res, '/account');
     if (!res.ok) {
-      setMessage({ type: 'error', text: data.error ?? 'Ошибка обновления статуса' });
+      setMessage({ type: 'error', text: friendlyRequestError(data, 'Ошибка обновления статуса') });
       return;
     }
     if (body.action === 'received') {
@@ -339,19 +373,38 @@ function AccountContent() {
       text: data.message ?? 'Статус успешно обновлён!',
     });
     if (selectedGameId) await loadDashboard(selectedGameId);
+    } catch { setMessage({ type: 'error', text: 'Не удалось отправить данные. Проверьте соединение и повторите попытку. Введённые значения сохранены на странице.' }); }
   };
 
   const handleRevealPickupSecret = async (assignmentId: string) => {
     setMessage(null);
+    try {
     const res = await fetch(`/api/assignments/${assignmentId}/pickup`);
-    const data = await res.json();
+    const data = await responseJson(res, '/account');
     if (!res.ok) {
-      setMessage({ type: 'error', text: data.error ?? 'Данные выдачи ещё закрыты' });
-      return;
+      setMessage({ type: 'error', text: friendlyRequestError(data, 'Данные выдачи ещё закрыты') });
+      return false;
     }
     setPickupReveal(data);
+    setDashboard(prev => prev && prev.receiving?.id === assignmentId ? { ...prev, receiving: { ...prev.receiving, pickupSummary: { version: 1, hasCode: Boolean(data.pickupCode), hasQr: Boolean(data.qrExpiresAt), qrExpiresAt: data.qrExpiresAt ?? null, qrUploadedAt: null, storageUntil: data.storageUntil, revoked: false } } } : prev);
+    return true;
+    } catch { setMessage({ type: 'error', text: 'Не удалось загрузить данные получения. Проверьте соединение и повторите попытку.' }); return false; }
   };
 
+  const handleNextAction = async (action: ParticipantAction) => {
+    if (!action) return;
+    if (action === 'support') { router.push('/support'); return; }
+    setNextBusy(true);
+    try {
+      if (action === 'wish' && dashboard?.game.status === 'OPEN' && (!dashboard.myWish || ['DRAFT', 'CANCELLED'].includes(dashboard.myWish.status))) { setWizardOpen(true); setWizardStep(1); }
+      if (action === 'giving' || action === 'pickup') setBoxOpened(true);
+      if (action === 'receiving' && dashboard?.receiving) await handleRevealPickupSecret(dashboard.receiving.id);
+      const id = ({ wish: 'account-wish', verify: 'account-verification', giving: 'account-giving', pickup: 'account-pickup', receiving: 'account-receiving' } as const)[action];
+      requestAnimationFrame(() => requestAnimationFrame(() => { const el = document.getElementById(id) ?? document.getElementById('account-giving'); el?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'center' }); el?.focus({ preventScroll: true }); }));
+    } finally { setNextBusy(false); }
+  };
+
+  if (!loading && !me?.user && message?.type === 'error') return <div className="section container"><div className="alert alert-error" role="alert">{message.text}</div><button className="btn btn-primary" onClick={() => { setLoading(true); void loadMe(); }}>Повторить загрузку</button></div>;
   if (loading || !me?.user) {
     return (
       <div className="section container">
@@ -363,25 +416,11 @@ function AccountContent() {
   const isVerified = dashboard?.game.type === 'CORPORATE' || Boolean(me.user.emailVerifiedAt && me.user.phoneVerifiedAt);
   const canOwnCompanies = !me.user.corporateOnly && (me.user.role !== 'USER' || me.organizations.length > 0 || !me.memberships.some(m => m.game.type === 'CORPORATE' && !m.isOrganizer));
 
-  // Compute progress step 1..5
-  let progressStep = 1;
-  if (dashboard?.myWish?.status === 'ACTIVE') progressStep = 2;
-  if (dashboard?.giving) progressStep = 3;
-  if (
-    dashboard?.giving &&
-    ['SHIPPED', 'ARRIVED', 'READY_VERIFIED'].includes(dashboard.giving.status)
-  ) {
-    progressStep = 4;
-  }
-  if (
-    dashboard?.receiving &&
-    ['RELEASED', 'RECEIVED', 'COMPLETED'].includes(dashboard.receiving.status)
-  ) {
-    progressStep = 5;
-  }
+  const nextStep = dashboard ? participantNextStep(dashboard, Boolean(isVerified), new Date(clock + clockOffset)) : null;
+  const progress = dashboard ? participantProgress(dashboard, Boolean(isVerified)) : null;
 
   return (
-    <div className="section" style={{ paddingTop: 36 }}>
+    <div className="section account-page" style={{ paddingTop: 36 }}>
       <ConfettiBurst active={celebrate} />
 
       <div className="container">
@@ -407,7 +446,7 @@ function AccountContent() {
             {me.memberships.length > 1 && (
               <select
                 className="select"
-                style={{ width: 'auto', minWidth: 240 }}
+                style={{ width: 'auto', minWidth: 0, maxWidth: '100%' }}
                 value={selectedGameId ?? ''}
                 onChange={(e) => {
                   setSelectedGameId(e.target.value);
@@ -431,7 +470,7 @@ function AccountContent() {
         </div>
 
         {!isVerified && !me.user.corporateOnly && (
-          <div className="alert alert-warning" style={{ marginBottom: 20, flexDirection: 'column', gap: 10 }}>
+          <div id="account-verification" tabIndex={-1} className="alert alert-warning" style={{ marginBottom: 20, flexDirection: 'column', gap: 10 }}>
             <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
               <AlertCircle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
               <div>
@@ -441,7 +480,7 @@ function AccountContent() {
             </div>
             {otpSandboxHint && (
               <div style={{ fontSize: 13 }}>
-                Sandbox код: <strong>{otpSandboxHint}</strong>
+                Тестовый код: <strong>{otpSandboxHint}</strong>
               </div>
             )}
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -462,9 +501,9 @@ function AccountContent() {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ code: otpInput }),
                   });
-                  const d = await res.json();
+                  const d = await responseJson(res, '/account');
                   if (!res.ok) {
-                    setMessage({ type: 'error', text: d.error ?? 'Неверный код' });
+                    setMessage({ type: 'error', text: friendlyRequestError(d, 'Неверный код') });
                     return;
                   }
                   setMessage({ type: 'success', text: 'Контакты подтверждены!' });
@@ -478,9 +517,9 @@ function AccountContent() {
                 className="btn btn-secondary btn-sm"
                 onClick={async () => {
                   const res = await fetch('/api/auth/resend-otp', { method: 'POST' });
-                  const d = await res.json();
+                  const d = await responseJson(res, '/account');
                   if (!res.ok) {
-                    setMessage({ type: 'error', text: d.error ?? 'Ошибка отправки кода' });
+                    setMessage({ type: 'error', text: friendlyRequestError(d, 'Ошибка отправки кода') });
                     return;
                   }
                   if (d.sandboxOtpCode) setOtpSandboxHint(d.sandboxOtpCode);
@@ -504,7 +543,7 @@ function AccountContent() {
         )}
 
         {/* Tabs */}
-        <div className="tabs" role="tablist">
+        <nav className="tabs account-tabs" aria-label="Разделы личного кабинета">
           <button
             type="button"
             className={`tab-btn ${tab === 'exchange' ? 'tab-btn-active' : ''}`}
@@ -539,11 +578,14 @@ function AccountContent() {
             <Heart size={15} style={{ marginRight: 6, verticalAlign: '-2px' }} />
             Помощь животным ({me.donations.length})
           </button>
-        </div>
+        </nav>
+
+        {tab === 'exchange' && (!dashboard || dashboard.game.id !== selectedGameId) && <div className="card" role="status">{selectedGameId ? <><p>{message?.type === 'error' ? 'Не удалось загрузить состояние игры.' : 'Загружаем состояние игры…'}</p>{message?.type === 'error' && <button className="btn btn-secondary btn-sm" onClick={() => void loadDashboard(selectedGameId, true)} style={{ marginTop: 12 }}>Повторить загрузку игры</button>}</> : <p>{me.user.corporateOnly ? 'Откройте приглашение компании, чтобы присоединиться к закрытой игре.' : 'Выберите игру или откройте приглашение от организатора.'}</p>}</div>}
 
         {/* TAB 1: EXCHANGE */}
-        {tab === 'exchange' && dashboard && (
+        {tab === 'exchange' && dashboard && dashboard.game.id === selectedGameId && (
           <div style={{ display: 'grid', gap: 24 }}>
+            {nextStep && <ParticipantNextAction step={nextStep} busy={nextBusy} onAction={() => void handleNextAction(nextStep.action)} />}
             {/* Current game & 1..5 progress bar */}
             <div className="card">
               <div
@@ -564,49 +606,17 @@ function AccountContent() {
                     {dashboard.game.title}
                   </h2>
                 </div>
-                <div style={{ textAlign: 'right', fontSize: 13, color: 'var(--color-ink-muted)' }}>
+                <div className="account-game-dates">
                   <div>Приём до: <strong>{formatMskDate(dashboard.game.registrationEndsAt)}</strong></div>
                   <div>Жеребьёвка: <strong>{formatMskDate(dashboard.game.drawScheduledAt)}</strong></div>
                 </div>
               </div>
 
-              {/* 5-step progress indicator */}
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
-                  gap: 8,
-                }}
-              >
-                {['Регистрация', 'Желание', 'Назначение', 'Отправка', 'Получение'].map((label, i) => {
-                  const active = i + 1 <= progressStep;
-                  return (
-                    <div key={label} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      <div
-                        style={{
-                          height: 6,
-                          borderRadius: 99,
-                          background: active ? 'var(--color-pine)' : 'var(--color-frost)',
-                          transition: 'background-color 300ms ease',
-                        }}
-                      />
-                      <span
-                        style={{
-                          fontSize: 12,
-                          fontWeight: active ? 700 : 500,
-                          color: active ? 'var(--color-pine)' : 'var(--color-ink-subtle)',
-                        }}
-                      >
-                        {i + 1}. {label}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
+              {progress && <ParticipantProgress step={progress.step} complete={progress.complete} />}
             </div>
 
             {/* MY WISH CARD OR 4-STEP WIZARD */}
-            <div className="card">
+            <div className="card" id="account-wish" tabIndex={-1}>
               <div
                 style={{
                   display: 'flex',
@@ -906,8 +916,8 @@ function AccountContent() {
             {(dashboard.giving || dashboard.receiving) && (
               <div className="grid-2">
                 {/* CARD A: Я ДАРЮ */}
-                <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div id="account-giving" tabIndex={-1} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                  <div className="account-exchange-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span className="badge badge-cranberry">
                       <Gift size={14} /> Я дарю
                     </span>
@@ -955,7 +965,7 @@ function AccountContent() {
                       {dashboard.giving.pair.status === 'HOLD' && (
                         <div className="alert alert-warning">
                           <AlertCircle size={18} />
-                          <span>Пара на удержании (HOLD): {dashboard.giving.pair.holdReason}</span>
+                          <span>Обмен на проверке: {humanExchangeReason(dashboard.giving.pair.holdReason)}</span>
                         </div>
                       )}
 
@@ -1053,15 +1063,15 @@ function AccountContent() {
                         </div>
                       )}
                       {['ACCEPTED', 'ORDERED', 'SHIPPED', 'ARRIVED', 'READY_VERIFIED', 'RELEASED'].includes(dashboard.giving.status) && ['ACTIVE', 'RELEASED'].includes(dashboard.giving.pair.status) && (
-                        <PickupDetailsForm key={dashboard.giving.id} assignmentId={dashboard.giving.id} onSaved={text => { setMessage({ type: 'success', text }); void loadMe(); }} />
+                        <div id="account-pickup" tabIndex={-1}><PickupDetailsForm key={dashboard.giving.id} assignmentId={dashboard.giving.id} onSaved={text => { setMessage({ type: 'success', text }); void loadMe(); if (selectedGameId) void loadDashboard(selectedGameId, true); }} /></div>
                       )}
                     </>
                   ) : null}
                 </div>
 
                 {/* CARD B: МНЕ ДАРЯТ */}
-                <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div id="account-receiving" tabIndex={-1} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                  <div className="account-exchange-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                     <span className="badge badge-pine">
                       <Package size={14} /> Мне дарят
                     </span>
@@ -1131,8 +1141,7 @@ function AccountContent() {
                         <div className="alert alert-info">
                           <Lock size={18} style={{ flexShrink: 0, marginTop: 2 }} />
                           <span>
-                            Данные выдачи закрыты до взаимного подтверждения обеих доставок
-                            (READY_VERIFIED → RELEASED).
+                            Данные получения откроются после проверки обеих доставок.
                           </span>
                         </div>
                       )}
@@ -1168,7 +1177,7 @@ function AccountContent() {
         {/* TAB 3: CORPORATE */}
         {canOwnCompanies && tab === 'corporate' && (
           <div style={{ display: 'grid', gap: 16 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div className="account-exchange-head" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h2 className="h3-card">Ваши корпоративные игры</h2>
               <Link href="/corporate/new" className="btn btn-primary btn-sm">
                 Создать новую игру
@@ -1196,7 +1205,7 @@ function AccountContent() {
                       <span className="badge badge-pine">{org.name}</span>
                       <h3 className="h3-card" style={{ marginTop: 6 }}>{g.title}</h3>
                       <p style={{ fontSize: 13, color: 'var(--color-ink-muted)', marginTop: 4 }}>
-                        Статус: {g.status} • Тариф: {g.planCodeSnapshot} • Участников: {g._count.memberships}
+                        Статус: {GAME_STATUS_LABELS[g.status] ?? 'Статус уточняется'} • Тариф: {PLAN_LABELS[g.planCodeSnapshot ?? ''] ?? 'Не выбран'} • Участников: {g._count.memberships}
                         {g.maxParticipants ? ` / ${g.maxParticipants}` : ''}
                       </p>
                     </div>
@@ -1239,7 +1248,7 @@ function AccountContent() {
                       <tr key={d.id}>
                         <td>{formatMskDate(d.createdAt)}</td>
                         <td><strong>{formatRubles(d.amountKopecks)}</strong></td>
-                        <td>{d.status}</td>
+                        <td>{DONATION_STATUS_LABELS[d.status] ?? 'Статус уточняется'}</td>
                       </tr>
                     ))}
                   </tbody>

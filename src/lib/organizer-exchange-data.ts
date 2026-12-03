@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from './prisma';
-import { decodePickupDetails, parsePickupMetadata, pickupDetailsMetadata } from './pickup-details';
+import { loadPickupSummaries } from './pickup-metadata';
 import type { ExchangeGift, ExchangePair, PickupMetadata } from './organizer-exchange';
 
 const personSelect = { id: true, firstName: true, lastName: true, email: true, login: true, phone: true } satisfies Prisma.UserSelect;
@@ -15,25 +15,6 @@ const giftSelect = {
 type GiftRow = Prisma.AssignmentGetPayload<{ select: typeof giftSelect }>;
 const date = (d: Date | null) => d?.toISOString() ?? null;
 
-async function pickupSummaries(rows: Array<NonNullable<GiftRow['pickupSecret']>>, db: Prisma.TransactionClient) {
-  const metadata = new Map<string, PickupMetadata>();
-  const legacy: string[] = [];
-  for (const row of rows) {
-    const parsed = parsePickupMetadata(row.detailsMetadata);
-    if (parsed) metadata.set(row.id, parsed); else legacy.push(row.id);
-  }
-  // Fetch potentially large encrypted images only for old records, in bounded batches.
-  for (let offset = 0; offset < legacy.length; offset += 10) {
-    const old = await db.pickupSecret.findMany({ where: { id: { in: legacy.slice(offset, offset + 10) } }, select: { id: true, ciphertext: true, iv: true, authTag: true, version: true, updatedAt: true } });
-    for (const secret of old) {
-      const summary = pickupDetailsMetadata(decodePickupDetails(secret));
-      metadata.set(secret.id, summary);
-      // Do not overwrite a concurrent upload or change its actual update timestamp.
-      await db.pickupSecret.updateMany({ where: { id: secret.id, version: secret.version }, data: { detailsMetadata: { ...summary }, updatedAt: secret.updatedAt } });
-    }
-  }
-  return metadata;
-}
 function giftDto(row: GiftRow, metadata: Map<string, PickupMetadata>): ExchangeGift {
   const person = (p: GiftRow['giver']) => ({ id: p.id, name: `${p.firstName} ${p.lastName}`.trim(), email: p.email, login: p.login, phone: p.phone });
   const pickup = row.pickupSecret;
@@ -57,7 +38,7 @@ export async function loadExchangePairs(gameId: string, db: Prisma.TransactionCl
       assignments: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: giftSelect },
     },
   });
-  const summaries = await pickupSummaries(rows.flatMap(r => r.assignments.flatMap(a => a.pickupSecret ? [a.pickupSecret] : [])), db);
+  const summaries = await loadPickupSummaries(rows.flatMap(r => r.assignments.flatMap(a => a.pickupSecret ? [a.pickupSecret] : [])), db);
   return rows.map((row, i) => ({ id: row.id, number: i + 1, status: row.status, holdReason: row.holdReason?.replace(/\b(INVALID_CODE|DAMAGE|FRAUD|DECLINE|DELAY|CORPORATE|OTHER)\b/g, code => ({ INVALID_CODE: 'неверный код получения', DAMAGE: 'повреждение подарка', FRAUD: 'проверка добросовестности', DECLINE: 'отказ от исполнения', DELAY: 'задержка доставки', CORPORATE: 'вопрос компании', OTHER: 'другой вопрос' }[code] ?? code)) ?? null, openTicketsCount: row._count.tickets, budget: row.budgetTier,
     createdAt: row.createdAt.toISOString(), releasedAt: date(row.releasedAt), completedAt: date(row.completedAt), assignments: row.assignments.map(a => giftDto(a, summaries)),
   }));

@@ -21,7 +21,7 @@ export function canReleasePair(params: {
   now: Date;
 }): ReleaseCheckResult {
   if (params.pairStatus === 'HOLD') {
-    return { released: false, reason: 'Пара на удержании (HOLD) из-за открытого спора' };
+    return { released: false, reason: 'Пара на удержании из-за открытого спора' };
   }
   if (params.pairStatus === 'CANCELLED') {
     return { released: false, reason: 'Пара отменена' };
@@ -35,7 +35,7 @@ export function canReleasePair(params: {
 
   for (const a of params.assignments) {
     if (a.status !== 'READY_VERIFIED') {
-      return { released: false, reason: 'Обе стороны должны пройти проверку доставки (READY_VERIFIED)' };
+      return { released: false, reason: 'Обе стороны должны пройти проверку доставки' };
     }
     if (!a.acceptedAt) {
       return { released: false, reason: 'Отсутствует подтверждение участия одной из сторон' };

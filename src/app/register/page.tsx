@@ -1,10 +1,14 @@
 'use client';
 
+import { friendlyRequestError, monitoredFetch, responseJson } from '@/lib/client-diagnostics';
+
 import React, { useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { localReturnPath } from '@/lib/return-path';
 import { Gift, CheckCircle2, AlertCircle } from 'lucide-react';
+
+const fetch = monitoredFetch('/register');
 
 function RegisterForm() {
   const router = useRouter();
@@ -44,9 +48,9 @@ function RegisterForm() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ...form, ...(inviteToken ? { inviteToken } : {}) }),
       });
-      const data = await res.json();
+      const data = await responseJson(res, '/register');
       if (!res.ok) {
-        setError(data.error ?? 'Ошибка регистрации');
+        setError(friendlyRequestError(data, 'Ошибка регистрации'));
         return;
       }
       if (inviteToken) { setCorporateResult(data); return; }
@@ -71,9 +75,9 @@ function RegisterForm() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ code: otpCode }),
       });
-      const data = await res.json();
+      const data = await responseJson(res, '/register');
       if (!res.ok) {
-        setError(data.error ?? 'Неверный код');
+        setError(friendlyRequestError(data, 'Неверный код'));
         return;
       }
       const target = nextUrl || (tierSlug ? `/account?tier=${encodeURIComponent(tierSlug)}` : '/account');

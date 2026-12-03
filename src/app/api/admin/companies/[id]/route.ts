@@ -1,3 +1,4 @@
+import { technicalErrorResponse } from '@/lib/technical-errors';
 import { allowedProviders } from '@/lib/corporate-options';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -74,7 +75,7 @@ export async function PATCH(req: NextRequest, context: { params: Promise<{ id: s
     return NextResponse.json({ ok: true });
   } catch (error) {
     if (error instanceof AuthError) return NextResponse.json({ error: error.message }, { status: error.status });
-    console.error('Update company:', error);
-    return NextResponse.json({ error: 'Не удалось сохранить компанию' }, { status: 500 });
+
+    return technicalErrorResponse(error, '/api/admin/companies/[id]', 'Не удалось сохранить компанию', 'PATCH');
   }
 }

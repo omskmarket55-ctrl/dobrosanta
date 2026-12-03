@@ -1,7 +1,11 @@
 'use client';
 
+import { friendlyRequestError, monitoredFetch, responseJson } from '@/lib/client-diagnostics';
+
 import React, { useState } from 'react';
 import { LifeBuoy, CheckCircle2, AlertCircle } from 'lucide-react';
+
+const fetch = monitoredFetch('/support');
 
 export default function SupportPage() {
   const [form, setForm] = useState({
@@ -23,9 +27,9 @@ export default function SupportPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(form),
       });
-      const data = await res.json();
+      const data = await responseJson(res, '/support');
       if (!res.ok) {
-        setError(data.error ?? 'Войдите в аккаунт, чтобы отправить обращение');
+        setError(friendlyRequestError(data, 'Войдите в аккаунт, чтобы отправить обращение'));
         return;
       }
       setSent(true);

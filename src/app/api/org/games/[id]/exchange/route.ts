@@ -1,3 +1,4 @@
+import { technicalErrorResponse } from '@/lib/technical-errors';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
@@ -64,6 +65,6 @@ export async function POST(req: NextRequest, context: Context) {
 function failed(error: unknown) {
   if (error instanceof AuthError) return NextResponse.json({ error: error.message }, { status: error.status, headers });
   if (error instanceof SyntaxError) return NextResponse.json({ error: 'Некорректный запрос' }, { status: 422, headers });
-  console.error('Organizer exchange error:', error instanceof Error ? error.name : 'Unknown error');
-  return NextResponse.json({ error: 'Не удалось загрузить детали обмена' }, { status: 500, headers });
+
+  return technicalErrorResponse(error, '/api/org/games/[id]/exchange', 'Не удалось загрузить детали обмена', 'UNKNOWN');
 }

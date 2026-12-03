@@ -1,3 +1,4 @@
+import { technicalErrorResponse } from '@/lib/technical-errors';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { AuthError, requireRole } from '@/lib/auth';
@@ -23,7 +24,7 @@ export async function GET() {
     })) });
   } catch (error) {
     if (error instanceof AuthError) return NextResponse.json({ error: error.message }, { status: error.status });
-    console.error('List companies:', error);
-    return NextResponse.json({ error: 'Не удалось загрузить компании' }, { status: 500 });
+
+    return technicalErrorResponse(error, '/api/admin/companies', 'Не удалось загрузить компании', 'GET');
   }
 }

@@ -1,3 +1,4 @@
+import ClientDiagnostics from '@/components/ClientDiagnostics';
 import type { Metadata } from 'next';
 import { pageMetadata, SITE_URL } from '@/lib/seo';
 import { SiteStructuredData } from '@/components/StructuredData';
@@ -27,6 +28,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="ru">
       <body>
+        <ClientDiagnostics />
         <SiteStructuredData />
         <SiteFrame navigation={<Navbar />} footer={<Footer />} background={<SnowfallLayer />}>
           {children}

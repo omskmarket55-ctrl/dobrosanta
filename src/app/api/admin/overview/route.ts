@@ -1,3 +1,4 @@
+import { technicalErrorResponse } from '@/lib/technical-errors';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { AuthError, requireRole } from '@/lib/auth';
@@ -7,7 +8,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    await requireRole(['MODERATOR', 'FINANCE', 'SUPERADMIN']);
+    const staff = await requireRole(['MODERATOR', 'FINANCE', 'SUPERADMIN']);
 
     const [
       usersCount,
@@ -78,6 +79,7 @@ export async function GET() {
     const publicDrawPreview = publicGame ? await previewGameDraw(publicGame.id) : null;
 
     return NextResponse.json({
+      access: { canViewTechnicalErrors: staff.role === 'SUPERADMIN' },
       metrics: {
         usersCount,
         gamesCount: games.length,
@@ -100,7 +102,7 @@ export async function GET() {
     if (error instanceof AuthError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    console.error('Admin overview error:', error);
-    return NextResponse.json({ error: 'Ошибка загрузки админ-панели' }, { status: 500 });
+
+    return technicalErrorResponse(error, '/api/admin/overview', 'Ошибка загрузки админ-панели', 'GET');
   }
 }

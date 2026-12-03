@@ -1,3 +1,4 @@
+import { technicalErrorResponse } from '@/lib/technical-errors';
 import { randomUUID } from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
@@ -48,7 +49,7 @@ export async function POST(_req: NextRequest, context: { params: Promise<{ id: s
     return NextResponse.json({ order, invoice });
   } catch (error) {
     if (error instanceof AuthError) return NextResponse.json({ error: error.message }, { status: error.status });
-    console.error('Issue corporate invoice error:', error);
-    return NextResponse.json({ error: 'Не удалось сформировать счёт. Компания сохранена — попробуйте ещё раз.' }, { status: 500 });
+
+    return technicalErrorResponse(error, '/api/org/games/[id]/invoice', 'Не удалось сформировать счёт. Компания сохранена — попробуйте ещё раз.', 'POST');
   }
 }

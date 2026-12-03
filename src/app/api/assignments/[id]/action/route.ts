@@ -1,3 +1,4 @@
+import { technicalErrorResponse } from '@/lib/technical-errors';
 import { allowedProviders } from '@/lib/corporate-options';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -65,7 +66,7 @@ export async function POST(
       }
       if (assignment.status !== 'RELEASED') {
         return NextResponse.json(
-          { error: 'Подтвердить получение можно только после открытия данных выдачи (RELEASED)' },
+          { error: 'Подтвердить получение можно только после открытия данных выдачи' },
           { status: 409 },
         );
       }
@@ -306,7 +307,7 @@ export async function POST(
     if (error instanceof AuthError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }
-    console.error('Assignment action error:', error);
-    return NextResponse.json({ error: 'Не удалось обновить статус назначения' }, { status: 500 });
+
+    return technicalErrorResponse(error, '/api/assignments/[id]/action', 'Не удалось обновить статус назначения', 'POST');
   }
 }
