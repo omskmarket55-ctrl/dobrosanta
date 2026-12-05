@@ -2,8 +2,10 @@ import { technicalErrorResponse } from '@/lib/technical-errors';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
-import { getCurrentUser } from '@/lib/auth';
+import { AuthError, getCurrentUser } from '@/lib/auth';
 import { initTBankPayment } from '@/lib/tbank';
+import { getAcquiringConfig, requireAcquiring, charityPaymentsAvailable, liveLedgerOrders } from '@/lib/acquiring-settings';
+import { randomUUID } from 'node:crypto';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,14 +13,16 @@ const ALLOWED_DONATION_AMOUNTS_KOPECKS = [10000, 20000, 30000, 40000, 50000] as 
 
 export async function GET() {
   try {
+    const acquiring = await getAcquiringConfig();
+    const ledger = { order: liveLedgerOrders(acquiring) };
     const [confirmed, refunded, allocations, shelters, publicDonors] = await Promise.all([
       prisma.donation.aggregate({
-        where: { status: 'CONFIRMED' },
+        where: { status: { in: ['CONFIRMED', 'REFUNDED'] }, ...ledger },
         _sum: { amountKopecks: true, feeKopecks: true },
         _count: { id: true },
       }),
       prisma.donation.aggregate({
-        where: { status: 'REFUNDED' },
+        where: { status: 'REFUNDED', ...ledger },
         _sum: { amountKopecks: true },
       }),
       prisma.allocation.findMany({
@@ -30,7 +34,7 @@ export async function GET() {
         orderBy: { city: 'asc' },
       }),
       prisma.donation.findMany({
-        where: { status: 'CONFIRMED', showPublicly: true, displayName: { not: null } },
+        where: { status: 'CONFIRMED', showPublicly: true, displayName: { not: null }, ...ledger },
         select: { id: true, displayName: true, amountKopecks: true, confirmedAt: true },
         orderBy: { confirmedAt: 'desc' },
         take: 12,
@@ -41,7 +45,7 @@ export async function GET() {
     const refundedKopecks = refunded._sum.amountKopecks ?? 0;
     // Fee reduces balance only when NOT paid by operator
     const donorPaidFees = await prisma.donation.aggregate({
-      where: { status: 'CONFIRMED', feePaidByOp: false },
+      where: { status: 'CONFIRMED', feePaidByOp: false, ...ledger },
       _sum: { feeKopecks: true },
     });
     const feesFromFundKopecks = donorPaidFees._sum.feeKopecks ?? 0;
@@ -53,8 +57,9 @@ export async function GET() {
       collectedKopecks - refundedKopecks - feesFromFundKopecks - transferredKopecks;
 
     return NextResponse.json({
-      paymentsEnabled: process.env.CHARITY_PAYMENTS_ENABLED === 'true',
-      sandboxMode: process.env.TBANK_MODE !== 'live',
+      paymentsEnabled: charityPaymentsAvailable(acquiring),
+      sandboxMode: acquiring.mode !== 'live',
+      receiptEmailRequired: acquiring.mode !== 'sandbox' && acquiring.donationReceipts,
       summary: {
         collectedKopecks,
         refundedKopecks,
@@ -86,22 +91,12 @@ const donationSchema = z.object({
   acceptOffer: z.literal(true, {
     errorMap: () => ({ message: 'Подтвердите ознакомление с условиями добровольной помощи' }),
   }),
+  receiptEmail: z.string().email('Укажите корректный email для чека').max(64).optional().or(z.literal('')),
 });
 
 export async function POST(req: NextRequest) {
   try {
-    const paymentsEnabled = process.env.CHARITY_PAYMENTS_ENABLED === 'true';
-    const isSandbox = process.env.TBANK_MODE !== 'live';
-
-    if (!paymentsEnabled && !isSandbox) {
-      return NextResponse.json(
-        {
-          error:
-            'Приём реальных пожертвований временно отключён до утверждения юридической и банковской схемы (CHARITY_PAYMENTS_ENABLED=false).',
-        },
-        { status: 503 },
-      );
-    }
+    const acquiring = await requireAcquiring('charity');
 
     const body = await req.json();
     const parsed = donationSchema.safeParse(body);
@@ -114,7 +109,8 @@ export async function POST(req: NextRequest) {
 
     const user = await getCurrentUser();
     const data = parsed.data;
-    const orderNumber = `DON-${Date.now().toString().slice(-6)}-${Math.floor(100 + Math.random() * 900)}`;
+    if (acquiring.mode !== 'sandbox' && acquiring.donationReceipts && !data.receiptEmail) throw new AuthError('Укажите email для получения чека', 422);
+    const orderNumber = `DON-${randomUUID().replace(/-/g, '')}`;
 
     const order = await prisma.$transaction(async (tx) => {
       const createdOrder = await tx.order.create({
@@ -150,7 +146,8 @@ export async function POST(req: NextRequest) {
       successUrl: `${baseUrl}/charity?thanks=1`,
       failUrl: `${baseUrl}/charity?failed=1`,
       notificationUrl: `${baseUrl}/api/webhooks/tbank`,
-    });
+      kind: 'charity', receiptEmail: data.receiptEmail || undefined,
+    }, acquiring);
 
     await prisma.payment.create({
       data: {
@@ -161,6 +158,7 @@ export async function POST(req: NextRequest) {
         paymentUrl: paymentInit.paymentUrl,
         amountKopecks: order.amountKopecks,
         status: paymentInit.status,
+        acquiringMode: paymentInit.mode, acquiringCredentialId: paymentInit.credentialId,
       },
     });
 
@@ -173,7 +171,7 @@ export async function POST(req: NextRequest) {
       { status: 201 },
     );
   } catch (error) {
-
+    if (error instanceof AuthError) return NextResponse.json({ error: error.message }, { status: error.status });
     return technicalErrorResponse(error, '/api/charity', 'Не удалось создать взнос', 'POST');
   }
 }

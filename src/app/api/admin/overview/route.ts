@@ -3,12 +3,14 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { AuthError, requireRole } from '@/lib/auth';
 import { previewGameDraw } from '@/lib/draw';
+import { getAcquiringConfig, liveLedgerOrders } from '@/lib/acquiring-settings';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
     const staff = await requireRole(['MODERATOR', 'FINANCE', 'SUPERADMIN']);
+    const ledger = liveLedgerOrders(await getAcquiringConfig());
 
     const [
       usersCount,
@@ -54,12 +56,12 @@ export async function GET() {
         take: 40,
       }),
       prisma.order.aggregate({
-        where: { type: { in: ['CORPORATE_PLAN', 'CORPORATE_UPGRADE'] }, status: 'PAID' },
+        where: { type: { in: ['CORPORATE_PLAN', 'CORPORATE_UPGRADE'] }, status: 'PAID', ...ledger },
         _sum: { amountKopecks: true },
         _count: { id: true },
       }),
       prisma.donation.aggregate({
-        where: { status: 'CONFIRMED' },
+        where: { status: 'CONFIRMED', order: ledger },
         _sum: { amountKopecks: true },
         _count: { id: true },
       }),

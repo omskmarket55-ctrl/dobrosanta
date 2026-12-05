@@ -14,7 +14,7 @@ export function allowDiagnostic(key: string, limit: number, now = Date.now()): b
 }
 export async function recordTechnicalError(input: { source: 'server' | 'client'; operation: TechnicalOperation; method: TechnicalMethod; code: TechnicalCode; providerCode?: string | null; status?: number }): Promise<string> {
   const id = randomUUID();
-  const event = { id, createdAt: new Date(), source: input.source === 'client' ? 'client' : 'server', operation: Object.hasOwn(OPERATION_LABELS, input.operation) || Object.hasOwn(PAGE_LABELS, input.operation) ? input.operation : '/page', method: METHODS.includes(input.method) ? input.method : 'UNKNOWN', code: Object.hasOwn(ERROR_LABELS, input.code) ? input.code : 'UNEXPECTED', providerCode: input.providerCode && /^P\d{4}$/.test(input.providerCode) ? input.providerCode : null, status: input.source === 'client' ? 0 : 500 };
+  const event = { id, createdAt: new Date(), source: input.source === 'client' ? 'client' : 'server', operation: Object.hasOwn(OPERATION_LABELS, input.operation) || Object.hasOwn(PAGE_LABELS, input.operation) ? input.operation : '/page', method: METHODS.includes(input.method) ? input.method : 'UNKNOWN', code: Object.hasOwn(ERROR_LABELS, input.code) ? input.code : 'UNEXPECTED', providerCode: input.providerCode && /^(P\d{4}|TBANK_\d{1,6})$/.test(input.providerCode) ? input.providerCode : null, status: input.source === 'client' ? 0 : 500 };
   // Console fallback is useful if PostgreSQL is down. Never stringify an exception.
   console.error(JSON.stringify({ event: 'technical_error', ...event }));
   if (!allowDiagnostic(`write:${event.source}:${event.operation}:${event.code}`, 10)) return id;

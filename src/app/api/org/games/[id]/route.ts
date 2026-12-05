@@ -7,6 +7,7 @@ import { prisma } from '@/lib/prisma';
 import { AuthError, isAdminRole, requireUser } from '@/lib/auth';
 import { hashPassword, generateSecureToken, sha256 } from '@/lib/crypto';
 import { executeGameDraw, previewGameDraw } from '@/lib/draw';
+import { getAcquiringConfig } from '@/lib/acquiring-settings';
 
 export const dynamic = 'force-dynamic';
 
@@ -79,6 +80,7 @@ export async function GET(
     const drawPreview = await previewGameDraw(game.id);
 
     return NextResponse.json({
+      cardPaymentsAvailable: await getAcquiringConfig().then(c => c.enabled && c.corporateEnabled),
       access: { isAdmin: isAdminRole(user.role), canEdit: (!isAdminRole(user.role) && (!expiry || expiry > new Date())) || (user.role === 'SUPERADMIN' && req.nextUrl.searchParams.get('adminMode') === 'edit') },
       game: {
         id: game.id,

@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { computeTBankToken } from '@/lib/tbank';
+import { getAcquiringConfig } from '@/lib/acquiring-settings';
 
 const completeSchema = z.object({
   orderId: z.string().min(3),
@@ -16,7 +17,8 @@ const completeSchema = z.object({
  * Generates a real T-Bank SHA-256 Token and invokes the internal webhook handler.
  */
 export async function POST(req: NextRequest) {
-  if (process.env.TBANK_MODE === 'live') {
+  const config = await getAcquiringConfig();
+  if (config.mode !== 'sandbox' || !config.enabled) {
     return NextResponse.json({ error: 'Sandbox disabled in live mode' }, { status: 403 });
   }
 
@@ -26,19 +28,20 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Некорректные параметры sandbox-оплаты' }, { status: 422 });
   }
 
-  const order = await prisma.order.findUnique({
-    where: { orderNumber: parsed.data.orderId },
+  const payment = await prisma.payment.findUnique({
+    where: { paymentId: parsed.data.paymentId }, include: { order: true },
   });
-  if (!order) {
+  if (!payment || payment.providerOrderId !== parsed.data.orderId || !payment.paymentId?.startsWith('sbx_') || !['sandbox', 'legacy'].includes(payment.acquiringMode)) {
     return NextResponse.json({ error: 'Заказ не найден' }, { status: 404 });
   }
+  const order = payment.order;
 
-  const terminalKey = process.env.TBANK_TERMINAL_KEY ?? 'DemoTerminalKey';
-  const password = process.env.TBANK_PASSWORD ?? 'DemoTerminalPassword';
+  const terminalKey = 'DemoTerminalKey';
+  const password = 'DemoTerminalPassword';
 
   const webhookPayload: Record<string, unknown> = {
     TerminalKey: terminalKey,
-    OrderId: order.orderNumber,
+    OrderId: payment.providerOrderId,
     Success: parsed.data.outcome === 'CONFIRMED',
     Status: parsed.data.outcome,
     PaymentId: parsed.data.paymentId,

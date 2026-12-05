@@ -552,6 +552,8 @@ model Payment {
   status          String   // NEW, FORM_SHOWED, CONFIRMED, REJECTED, REFUNDED
   lastEventId     String?
   rawPayload      Json?
+  acquiringMode   String   @default("legacy")
+  acquiringCredentialId String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
@@ -793,4 +795,29 @@ model TechnicalError {
 
   @@index([createdAt])
   @@index([operation, createdAt])
+}
+
+model AcquiringSettings {
+  id                 String   @id @default("tbank")
+  mode               String   @default("sandbox")
+  enabled            Boolean  @default(false)
+  corporateEnabled   Boolean  @default(true)
+  charityEnabled     Boolean  @default(false)
+  credentialId       String?
+  receiptsEnabled    Boolean  @default(false)
+  donationReceipts   Boolean  @default(false)
+  taxation           String   @default("")
+  tax                String   @default("none")
+  updatedAt          DateTime @updatedAt
+}
+
+// Immutable credential versions keep signed notifications for pending payments valid after rotation.
+model AcquiringCredential {
+  id                 String   @id @default(uuid())
+  mode               String
+  terminalKey        String
+  passwordCipher     String
+  passwordIv         String
+  passwordAuthTag    String
+  createdAt          DateTime @default(now())
 }

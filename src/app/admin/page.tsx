@@ -16,6 +16,7 @@ import {
   Search,
 } from 'lucide-react';
 import TechnicalErrorJournal from '@/components/TechnicalErrorJournal';
+import AcquiringSettings from '@/components/AcquiringSettings';
 import AdminCompanies from '@/components/AdminCompanies';
 import { formatMskDate, formatRubles } from '@/lib/format';
 
@@ -100,8 +101,8 @@ export default function AdminPage() {
   const [data, setData] = useState<AdminData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [tab, setTab] = useState<'draw' | 'moderation' | 'finance' | 'tickets' | 'email' | 'company' | 'companies' | 'audit' | 'errors'>('draw');
-  useEffect(() => { const section = new URLSearchParams(window.location.search).get('section'); if (section === 'companies' || section === 'errors') setTab(section); }, []);
+  const [tab, setTab] = useState<'draw' | 'moderation' | 'finance' | 'tickets' | 'email' | 'company' | 'companies' | 'audit' | 'errors' | 'acquiring'>('draw');
+  useEffect(() => { const section = new URLSearchParams(window.location.search).get('section'); if (section === 'companies' || section === 'errors' || section === 'acquiring') setTab(section); }, []);
   const [busy, setBusy] = useState(false);
 
   const [smtp, setSmtp] = useState({
@@ -354,6 +355,7 @@ export default function AdminPage() {
             <Building2 size={14} style={{ marginRight: 6 }} /> Реквизиты оператора и DaData
           </button>
           {data.access?.canViewTechnicalErrors && <button type="button" className={`tab-btn ${tab === 'errors' ? 'tab-btn-active' : ''}`} onClick={() => setTab('errors')}><AlertCircle size={14} style={{ marginRight: 6 }} />Технические ошибки</button>}
+          {data.access?.canViewTechnicalErrors && <button type="button" className={`tab-btn ${tab === 'acquiring' ? 'tab-btn-active' : ''}`} onClick={() => setTab('acquiring')}>Эквайринг Т‑Банка</button>}
           <button type="button" className={`tab-btn ${tab === 'audit' ? 'tab-btn-active' : ''}`} onClick={() => setTab('audit')}>
             <History size={14} style={{ marginRight: 6 }} /> Аудит
           </button>
@@ -361,6 +363,7 @@ export default function AdminPage() {
 
         {tab === 'companies' && <AdminCompanies />}
         {tab === 'errors' && data.access?.canViewTechnicalErrors && <TechnicalErrorJournal />}
+        {tab === 'acquiring' && data.access?.canViewTechnicalErrors && <AcquiringSettings />}
 
 
         {tab === 'draw' && data.publicDrawPreview && (

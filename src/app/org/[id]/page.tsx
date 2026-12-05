@@ -33,6 +33,7 @@ import {
 const fetch = monitoredFetch('/org/[id]');
 
 interface OrgGameData {
+  cardPaymentsAvailable: boolean;
   access: { isAdmin: boolean; canEdit: boolean };
   game: {
     id: string;
@@ -91,6 +92,15 @@ export default function OrgGameDashboardPage() {
   const [newCredentials, setNewCredentials] = useState<{ login: string; password: string } | null>(null);
   const [participantBusy, setParticipantBusy] = useState(false);
   const [invoiceLoading, setInvoiceLoading] = useState(false);
+  const [paymentLoading, setPaymentLoading] = useState(false);
+
+  async function handleCardPayment() {
+    if (paymentLoading) return;
+    setPaymentLoading(true); setError(null);
+    try { const r = await fetch(`/api/org/games/${gameId}/payment`, { method: 'POST' }); const j = await responseJson(r, '/org/[id]'); if (!r.ok) throw new Error(friendlyRequestError(j, 'Не удалось открыть оплату')); window.location.href = j.paymentUrl; }
+    catch (e) { setError(e instanceof Error ? e.message : 'Не удалось открыть оплату'); }
+    finally { setPaymentLoading(false); }
+  }
 
   async function participantAction(action: 'delete_wish' | 'reset_password', id: string) {
     if (!window.confirm(action === 'delete_wish' ? 'Удалить заявку? Сотрудник сможет подать новую. После жеребьёвки удаление недоступно.' : 'Выдать сотруднику новый пароль? Его текущие сеансы будут завершены.')) return;
@@ -315,12 +325,13 @@ export default function OrgGameDashboardPage() {
           <div className="alert alert-warning" style={{ marginBottom: 22 }}>
             <AlertCircle size={18} />
             <div>
-              <strong>Компания зарегистрирована.</strong> Выставьте счёт в кабинете, когда будете готовы.
+              <strong>Компания зарегистрирована.</strong> Оплатите тариф картой или выставьте счёт, когда будете готовы.
               После поступления оплаты по счёту или
-              подтверждения платежа Т-Банком игра автоматически перейдёт в статус OPEN и откроется
+              подтверждения платежа Т-Банком игра автоматически откроется
               для вступления сотрудников.
-              <div style={{ marginTop: 12 }}>
-                <button type="button" className="btn btn-primary" onClick={handleInvoice} disabled={invoiceLoading}>
+              <div style={{ marginTop: 12, display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+                {data.cardPaymentsAvailable && <button type="button" className="btn btn-primary" onClick={() => void handleCardPayment()} disabled={paymentLoading || invoiceLoading}>{paymentLoading ? 'Открываем оплату…' : 'Оплатить картой'}</button>}
+                <button type="button" className="btn btn-secondary" onClick={handleInvoice} disabled={invoiceLoading || paymentLoading}>
                   <FileText size={17} /> {invoiceLoading ? 'Формируем счёт...' : 'Выставить счёт'}
                 </button>
               </div>

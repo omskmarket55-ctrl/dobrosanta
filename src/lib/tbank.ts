@@ -1,4 +1,6 @@
 import crypto from 'node:crypto';
+import { getAcquiringConfig, validateAcquiringConfig, BANK_ENDPOINTS, appBaseUrl, type AcquiringConfig } from './acquiring-settings';
+import { AuthError } from './auth';
 
 /**
  * T-Bank Acquiring Token calculation per official documentation:
@@ -61,10 +63,13 @@ export interface InitPaymentInput {
   successUrl: string;
   failUrl: string;
   notificationUrl: string;
+  receiptEmail?: string;
+  kind?: 'corporate' | 'charity';
 }
 
 export interface InitPaymentResult {
-  mode: 'sandbox' | 'live';
+  mode: 'sandbox' | 'test' | 'live';
+  credentialId: string | null;
   paymentId: string;
   paymentUrl: string;
   status: string;
@@ -75,16 +80,19 @@ export interface InitPaymentResult {
  * In sandbox mode (default until bank credentials & legal scheme are verified),
  * returns an explicit local sandbox checkout simulator URL.
  */
-export async function initTBankPayment(input: InitPaymentInput): Promise<InitPaymentResult> {
-  const mode = process.env.TBANK_MODE === 'live' ? 'live' : 'sandbox';
-  const terminalKey = process.env.TBANK_TERMINAL_KEY ?? 'DemoTerminalKey';
-  const password = process.env.TBANK_PASSWORD ?? 'DemoTerminalPassword';
+export async function initTBankPayment(input: InitPaymentInput, settings?: AcquiringConfig): Promise<InitPaymentResult> {
+  const config = settings ?? await getAcquiringConfig();
+  const { mode, terminalKey, password } = config;
+  if (!config.enabled) throw new AuthError('Оплата картой временно недоступна', 503);
+  validateAcquiringConfig(config);
+  if (!Number.isSafeInteger(input.amountKopecks) || input.amountKopecks < 1) throw new Error('Invalid payment amount');
 
   if (mode === 'sandbox') {
     const paymentId = `sbx_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
-    const baseUrl = process.env.APP_URL ?? 'http://localhost:3000';
+    const baseUrl = appBaseUrl();
     return {
       mode: 'sandbox',
+      credentialId: null,
       paymentId,
       paymentUrl: `${baseUrl}/payments/sandbox?orderId=${encodeURIComponent(input.orderId)}&paymentId=${encodeURIComponent(paymentId)}`,
       status: 'NEW',
@@ -100,29 +108,47 @@ export async function initTBankPayment(input: InitPaymentInput): Promise<InitPay
     SuccessURL: input.successUrl,
     FailURL: input.failUrl,
     NotificationURL: input.notificationUrl,
+    PayType: 'O',
+    Language: 'ru',
   };
+  const receiptRequired = input.kind === 'charity' ? config.donationReceipts : config.receiptsEnabled;
+  if (receiptRequired) {
+    if (!input.receiptEmail) throw new AuthError('Укажите email для получения чека', 422);
+    body.Receipt = { FfdVersion: '1.2', Email: input.receiptEmail, Taxation: config.taxation, Items: [{
+      Name: input.description.slice(0, 128), Price: input.amountKopecks, Quantity: 1, Amount: input.amountKopecks,
+      Tax: config.tax, PaymentMethod: 'full_payment', PaymentObject: input.kind === 'charity' ? 'payment' : 'service', MeasurementUnit: 'шт',
+    }] };
+  }
   body.Token = computeTBankToken(body, password);
 
-  const apiUrl = process.env.TBANK_API_URL ?? 'https://securepay.tinkoff.ru/v2';
+  const apiUrl = BANK_ENDPOINTS[mode];
   const res = await fetch(`${apiUrl}/Init`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(15000),
+    cache: 'no-store',
+    redirect: 'error',
   });
   const data = (await res.json()) as {
     Success?: boolean;
-    PaymentId?: string;
+    PaymentId?: string | number;
     PaymentURL?: string;
     Status?: string;
     Message?: string;
+    ErrorCode?: string | number;
   };
 
-  if (!data.Success || !data.PaymentURL || !data.PaymentId) {
-    throw new Error(`Ошибка инициализации Т-Банк: ${data.Message ?? 'Неизвестная ошибка'}`);
+  if (!res.ok || data.Success !== true || !data.PaymentURL || !data.PaymentId) {
+    const bankCode = String(data.ErrorCode ?? '');
+    throw Object.assign(new Error('TBank Init failed'), { name: 'TBankPaymentError', code: /^\d{1,6}$/.test(bankCode) ? `TBANK_${bankCode}` : 'TBANK_UNKNOWN' });
   }
+  const checkout = new URL(data.PaymentURL);
+  if (checkout.protocol !== 'https:' || !['securepay.tinkoff.ru', 'securepay.tbank.ru', 'rest-api-test.tinkoff.ru'].includes(checkout.hostname)) throw new Error('Invalid bank checkout URL');
 
   return {
-    mode: 'live',
+    mode,
+    credentialId: config.credentialId,
     paymentId: String(data.PaymentId),
     paymentUrl: data.PaymentURL,
     status: data.Status ?? 'NEW',

@@ -130,6 +130,7 @@ export async function issueInvoiceForOrder(orderId: string) {
 export async function issueActForPaidOrder(orderId: string) {
   const seller = await getLiveSellerRequisites();
   return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
     const existing = await tx.act.findFirst({
       where: { orderId },
       orderBy: { version: 'desc' },

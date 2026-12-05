@@ -972,3 +972,14 @@ textarea {
 
 .otp-confirmation { grid-template-columns: minmax(0, 1fr); }
 .otp-confirmation .btn { white-space: normal; text-align: center; }
+
+.acquiring-settings { display: grid; gap: 24px; min-width: 0; }
+.acquiring-settings form { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+.acquiring-settings fieldset { display: grid; gap: 14px; min-width: 0; border: 1px solid var(--color-border); border-radius: 14px; padding: 18px; }
+.acquiring-settings legend { padding: 0 7px; font-weight: 700; }
+.acquiring-check { display: flex; align-items: flex-start; gap: 10px; }
+.acquiring-check input { flex-shrink: 0; margin-top: 5px; }
+.acquiring-hint,.acquiring-settings small,.acquiring-settings h2 + p { font-size: 13px; color: var(--color-ink-muted); }
+.acquiring-webhook { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; margin: 14px 0; }
+.acquiring-webhook code { overflow-wrap: anywhere; min-width: 0; }
+.acquiring-settings .btn { white-space: normal; }

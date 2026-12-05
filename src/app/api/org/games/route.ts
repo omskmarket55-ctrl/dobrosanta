@@ -7,6 +7,7 @@ import { AuthError, requireUser } from '@/lib/auth';
 import { generateSecureToken, sha256 } from '@/lib/crypto';
 import { getSellerRequisites, issueInvoiceForOrder } from '@/lib/documents';
 import { initTBankPayment } from '@/lib/tbank';
+import { requireAcquiring } from '@/lib/acquiring-settings';
 
 const createCorpSchema = z.object({
   planCode: z.enum(['TEAM', 'BUSINESS', 'UNLIMITED']),
@@ -65,6 +66,7 @@ export async function POST(req: NextRequest) {
     }
 
     const data = parsed.data;
+    const acquiring = data.paymentMethod === 'TBANK_CARD' ? await requireAcquiring('corporate') : null;
     const [plan, season] = await Promise.all([
       prisma.plan.findUnique({ where: { code: data.planCode } }),
       prisma.season.findFirst({ orderBy: { createdAt: 'desc' } }),
@@ -196,7 +198,8 @@ export async function POST(req: NextRequest) {
       successUrl: `${baseUrl}/org/${created.game.id}?payment=pending`,
       failUrl: `${baseUrl}/org/${created.game.id}?payment=failed`,
       notificationUrl: `${baseUrl}/api/webhooks/tbank`,
-    });
+      kind: 'corporate', receiptEmail: data.docsEmail,
+    }, acquiring ?? undefined);
 
     await prisma.payment.create({
       data: {
@@ -207,6 +210,7 @@ export async function POST(req: NextRequest) {
         paymentUrl: paymentInit.paymentUrl,
         amountKopecks: created.order.amountKopecks,
         status: paymentInit.status,
+        acquiringMode: paymentInit.mode, acquiringCredentialId: paymentInit.credentialId,
       },
     });
 

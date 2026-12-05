@@ -1,11 +1,13 @@
 import { technicalErrorResponse } from '@/lib/technical-errors';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { getAcquiringConfig, charityPaymentsAvailable, liveLedgerOrders } from '@/lib/acquiring-settings';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
+    const acquiring = await getAcquiringConfig();
     const season = await prisma.season.findFirst({
       orderBy: { createdAt: 'desc' },
       include: {
@@ -113,12 +115,12 @@ export async function GET() {
     // Charity transparent summary (completely separated from corporate revenue)
     const [confirmedDonations, refundedDonations, confirmedAllocations] = await Promise.all([
       prisma.donation.aggregate({
-        where: { status: 'CONFIRMED' },
+        where: { status: { in: ['CONFIRMED', 'REFUNDED'] }, order: liveLedgerOrders(acquiring) },
         _sum: { amountKopecks: true, feeKopecks: true },
         _count: { id: true },
       }),
       prisma.donation.aggregate({
-        where: { status: 'REFUNDED' },
+        where: { status: 'REFUNDED', order: liveLedgerOrders(acquiring) },
         _sum: { amountKopecks: true },
       }),
       prisma.allocation.aggregate({
@@ -155,7 +157,7 @@ export async function GET() {
       totalActiveWishes: tierCounts.reduce((sum, t) => sum + t.activeWishes, 0),
       exchangeStats,
       charity: {
-        paymentsEnabled: process.env.CHARITY_PAYMENTS_ENABLED === 'true',
+        paymentsEnabled: charityPaymentsAvailable(acquiring),
         collectedKopecks,
         refundedKopecks,
         transferredKopecks,

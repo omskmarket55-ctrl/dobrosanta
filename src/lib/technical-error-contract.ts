@@ -1,5 +1,7 @@
 /** Fixed vocabulary only: no URLs with tokens, request bodies, messages or stacks. */
 export const OPERATION_LABELS = {
+  '/api/admin/acquiring-settings': 'Эквайринг Т-Банка',
+  '/api/org/games/[id]/payment': 'Оплата корпоративной игры',
   '/api/admin/companies': 'Администрирование',
   '/api/admin/companies/[id]': 'Администрирование',
   '/api/admin/companies/[id]/access': 'Администрирование',
@@ -44,6 +46,7 @@ export const PAGE_LABELS = { '/account': 'Кабинет участника', '/
 export type PageOperation = keyof typeof PAGE_LABELS;
 export type TechnicalOperation = keyof typeof OPERATION_LABELS | PageOperation;
 export const ERROR_LABELS = {
+  PAYMENT_REJECTED: 'Банк отклонил создание платежа',
   DATABASE_UNAVAILABLE: 'База данных недоступна', DATABASE_CONSTRAINT: 'Ограничение данных', DATABASE_ERROR: 'Ошибка базы данных',
   UPSTREAM_TIMEOUT: 'Внешний сервис не ответил вовремя', UPSTREAM_CONNECTION: 'Не удалось подключиться к внешнему сервису', UPSTREAM_DNS: 'Не найден внешний сервис', SMTP_AUTH: 'Ошибка авторизации почты',
   RUNTIME_TYPE: 'Ошибка типа данных при выполнении', INVALID_RESPONSE: 'Некорректный ответ сервиса', UNEXPECTED: 'Непредвиденная ошибка', CLIENT_NETWORK: 'Сбой сетевого запроса в браузере', CLIENT_RUNTIME: 'Ошибка выполнения страницы', CLIENT_RENDER: 'Не удалось отобразить страницу',
@@ -70,6 +73,7 @@ export function classifyTechnicalError(error: unknown): { code: TechnicalCode; p
     const value = error as { name?: unknown; code?: unknown; cause?: { code?: unknown } } | null;
     const name = typeof value?.name === 'string' ? value.name : '';
     const code = typeof value?.code === 'string' ? value.code : typeof value?.cause?.code === 'string' ? value.cause.code : '';
+    if (name === 'TBankPaymentError') return { code: 'PAYMENT_REJECTED', providerCode: /^TBANK_\d{1,6}$/.test(code) ? code : null };
     if (/^P[0-9]{4}$/.test(code)) return { code: /^P10/.test(code) ? 'DATABASE_UNAVAILABLE' : ['P2002', 'P2003', 'P2011'].includes(code) ? 'DATABASE_CONSTRAINT' : 'DATABASE_ERROR', providerCode: code };
     if (name.startsWith('PrismaClient')) return { code: name === 'PrismaClientInitializationError' ? 'DATABASE_UNAVAILABLE' : 'DATABASE_ERROR', providerCode: null };
     if (code === 'EAUTH') return { code: 'SMTP_AUTH', providerCode: null };

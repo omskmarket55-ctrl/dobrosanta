@@ -11,6 +11,7 @@ const AMOUNTS = [100, 200, 300, 400, 500];
 interface CharityData {
   paymentsEnabled: boolean;
   sandboxMode: boolean;
+  receiptEmailRequired: boolean;
   summary: {
     collectedKopecks: number;
     refundedKopecks: number;
@@ -40,6 +41,7 @@ function CharityContent() {
   const [data, setData] = useState<CharityData | null>(null);
   const [amountRub, setAmountRub] = useState<number>(AMOUNTS.includes(initialAmt) ? initialAmt : 300);
   const [displayName, setDisplayName] = useState('');
+  const [receiptEmail, setReceiptEmail] = useState('');
   const [showPublicly, setShowPublicly] = useState(false);
   const [acceptOffer, setAcceptOffer] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -65,6 +67,7 @@ function CharityContent() {
           displayName,
           showPublicly,
           acceptOffer,
+          receiptEmail,
         }),
       });
       const json = await res.json();
@@ -89,8 +92,8 @@ function CharityContent() {
           <div className="alert alert-success" style={{ marginBottom: 24 }}>
             <CheckCircle2 size={20} />
             <span>
-              <strong>Спасибо за тепло для хвостиков!</strong> Ваш добровольный взнос подтверждён и
-              учтён в открытой отчётности.
+              <strong>Спасибо за тепло для хвостиков!</strong> После подтверждения банком ваш взнос
+              появится в открытой отчётности.
             </span>
           </div>
         )}
@@ -146,11 +149,12 @@ function CharityContent() {
               <div className="alert alert-warning" style={{ marginBottom: 18 }}>
                 <AlertCircle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
                 <span>
-                  Реальные платежи отключены (<code style={{ overflowWrap: 'anywhere' }}>CHARITY_PAYMENTS_ENABLED=false</code>). В режиме
-                  разработки доступен тестовый прогон через sandbox-форму.
+                  Приём взносов временно недоступен. Пожалуйста, попробуйте позже.
                 </span>
               </div>
             )}
+
+            {data?.paymentsEnabled && data.sandboxMode && <div className="alert alert-info" style={{ marginBottom: 18 }}>Сейчас включён тестовый режим. Реальные деньги не списываются.</div>}
 
             {error && (
               <div className="alert alert-error" style={{ marginBottom: 16 }}>
@@ -185,6 +189,8 @@ function CharityContent() {
                 />
               </div>
 
+              {data?.receiptEmailRequired && <div className="field"><label htmlFor="donor-receipt-email">Email для чека *</label><input id="donor-receipt-email" className="input" type="email" required maxLength={64} autoComplete="email" value={receiptEmail} onChange={e => setReceiptEmail(e.target.value)} placeholder="you@example.ru" /><small>Используется для отправки электронного чека.</small></div>}
+
               <label style={{ display: 'flex', gap: 10, fontSize: 13, cursor: 'pointer' }}>
                 <input
                   type="checkbox"
@@ -210,7 +216,7 @@ function CharityContent() {
                 </span>
               </label>
 
-              <button type="submit" className="btn btn-cranberry" disabled={submitting}>
+              <button type="submit" className="btn btn-cranberry" disabled={submitting || !data?.paymentsEnabled}>
                 <Heart size={18} />
                 {submitting ? 'Переход к оплате...' : `Помочь животным на ${amountRub} ₽`}
               </button>

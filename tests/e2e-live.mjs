@@ -161,6 +161,7 @@ async function run() {
   assert.equal(corpRes.status, 201);
   const corpGameId = corpRes.data.game.id;
   const corpOrderNumber = corpRes.data.order.orderNumber;
+  const actualPaymentId = new URL(corpRes.data.paymentUrl).searchParams.get('paymentId');
 
   // Forged webhook signature must fail 403
   const forgedWebhook = await new CookieJar().req('/api/webhooks/tbank', {
@@ -182,7 +183,7 @@ async function run() {
     OrderId: corpOrderNumber,
     Success: true,
     Status: 'CONFIRMED',
-    PaymentId: `pay_${suffix}`,
+    PaymentId: actualPaymentId,
     ErrorCode: '0',
     Amount: 79900,
   };

@@ -6,6 +6,7 @@ import { prisma } from '@/lib/prisma';
 import { AuthError, requireUser } from '@/lib/auth';
 import { getSellerRequisites, issueInvoiceForOrder } from '@/lib/documents';
 import { initTBankPayment } from '@/lib/tbank';
+import { requireAcquiring } from '@/lib/acquiring-settings';
 
 const upgradeSchema = z.object({
   targetPlanCode: z.enum(['BUSINESS', 'UNLIMITED']),
@@ -46,6 +47,7 @@ export async function POST(
       return NextResponse.json({ error: 'Нет прав на изменение тарифа' }, { status: 403 });
     }
     await requireCorporateTerm(game);
+    const acquiring = parsed.data.paymentMethod === 'TBANK_CARD' ? await requireAcquiring('corporate') : null;
 
     if (game.status !== 'OPEN') {
       return NextResponse.json(
@@ -113,7 +115,8 @@ export async function POST(
       successUrl: `${baseUrl}/org/${game.id}?upgrade=pending`,
       failUrl: `${baseUrl}/org/${game.id}?upgrade=failed`,
       notificationUrl: `${baseUrl}/api/webhooks/tbank`,
-    });
+      kind: 'corporate', receiptEmail: game.organization?.docsEmail ?? undefined,
+    }, acquiring ?? undefined);
 
     await prisma.payment.create({
       data: {
@@ -124,6 +127,7 @@ export async function POST(
         paymentUrl: paymentInit.paymentUrl,
         amountKopecks: order.amountKopecks,
         status: paymentInit.status,
+        acquiringMode: paymentInit.mode, acquiringCredentialId: paymentInit.credentialId,
       },
     });
 

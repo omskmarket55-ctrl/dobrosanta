@@ -41,7 +41,6 @@ PICKUP_SECRET_ENCRYPTION_KEY=${PICKUP_KEY}
 TBANK_MODE=sandbox
 TBANK_TERMINAL_KEY=DemoTerminalKey
 TBANK_PASSWORD=DemoTerminalPassword
-TBANK_API_URL=https://rest-api-test.tinkoff.ru/v2
 CHARITY_PAYMENTS_ENABLED=false
 DEMO_AUTH_ENABLED=false
 WILDBERRIES_DELEGATION_ENABLED=false
@@ -59,7 +58,7 @@ PORT="${DOBROSANTA_PORT:-3100}"
 
 echo "=== 1. Starting PostgreSQL container ==="
 docker compose -f compose.production.yml --env-file .env.production up -d --wait db
-for sql in deploy/company-tariff.sql deploy/corporate-options.sql deploy/pickup-details.sql deploy/organizer-exchange.sql deploy/technical-errors.sql; do
+for sql in deploy/company-tariff.sql deploy/corporate-options.sql deploy/pickup-details.sql deploy/organizer-exchange.sql deploy/technical-errors.sql deploy/acquiring-settings.sql; do
   docker compose -f compose.production.yml --env-file .env.production exec -T db \
     sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$sql"
 done
