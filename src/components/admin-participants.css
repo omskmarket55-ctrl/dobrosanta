@@ -1,4 +1,4 @@
-.admin-participants { display: grid; gap: 20px; min-width: 0; }
+.admin-participants { display: grid; gap: 20px; min-width: 0; scroll-margin-top: 85px; }
 .admin-participants .card,.admin-participants .card-frost { min-width: 0; }
 .admin-participants h2,.admin-participants h3,.admin-participants h4 { overflow-wrap: anywhere; }
 .admin-participants h2 { display: flex; align-items: center; gap: 10px; }
@@ -65,8 +65,8 @@
   .participant-card .card { padding: 20px 16px; }
   .participant-info,.participant-gifts { grid-template-columns: minmax(0, 1fr); }
   .participant-summary { display: grid; gap: 8px; }
-  .participant-sections { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 5px; }
-  .participant-sections button { flex-shrink: 0; }
+  .participant-sections { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); min-width: 0; }
+  .participant-sections button { min-width: 0; width: 100%; }
   .participant-gift { padding: 16px 12px; }
 }
 .participant-contacts span { min-width: 0; overflow-wrap: anywhere; }

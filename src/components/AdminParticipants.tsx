@@ -19,6 +19,9 @@ const paymentStatus=(status:string)=>({NEW:'Создан',FORM_SHOWED:'Откр�
 function SafeLink({value}:{value:string}) {try {const u=new URL(value);if(!['http:','https:'].includes(u.protocol))return <span>{value}</span>;}catch{return <span>{value}</span>;}return <a className="participant-text-link" href={value} target="_blank" rel="noopener noreferrer">{value}</a>;}
 function GameLink({game}:{game:ParticipantGame}) {return <p className="participant-game-link">{game.type==='CORPORATE'?<Link className="participant-text-link" href={`/org/${game.id}`}>{game.title} ↗</Link>:<strong>{game.title}</strong>}{game.organization&&<span>{game.organization.name}</span>}</p>;}
 function Info({label,children}:{label:string;children:React.ReactNode}) {return <div><dt>{label}</dt><dd>{children??'—'}</dd></div>;}
+function scrollToParticipants() {
+  requestAnimationFrame(()=>requestAnimationFrame(()=>document.querySelector('.admin-participants')?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})));
+}
 
 export default function AdminParticipants() {
   const [query,setQuery]=useState(''),[search,setSearch]=useState('');
@@ -26,8 +29,8 @@ export default function AdminParticipants() {
   const [rows,setRows]=useState<ParticipantListRow[]>([]),[total,setTotal]=useState(0),[cursor,setCursor]=useState<string|null>(null);
   const [busy,setBusy]=useState(true),[error,setError]=useState<string|null>(null),[selected,setSelected]=useState<string|null>(null);
   const sequence=useRef(0);
-  useEffect(()=>{setSelected(new URLSearchParams(location.search).get('participant'));},[]);
-  const select=(id:string|null)=>{setSelected(id);const url=new URL(location.href);url.searchParams.set('section','participants');if(id)url.searchParams.set('participant',id);else url.searchParams.delete('participant');history.replaceState(null,'',url);window.scrollTo({top:0,behavior:'instant'});};
+  useEffect(()=>{const id=new URLSearchParams(location.search).get('participant');setSelected(id);if(id)scrollToParticipants();},[]);
+  const select=(id:string|null)=>{setSelected(id);const url=new URL(location.href);url.searchParams.set('section','participants');if(id)url.searchParams.set('participant',id);else url.searchParams.delete('participant');history.replaceState(null,'',url);scrollToParticipants();};
   const load=useCallback(async(next?:string,signal?:AbortSignal)=>{
     const n=++sequence.current;setBusy(true);setError(null);
     try {const params=new URLSearchParams({q:query,status,role,kind,test,wish});if(next)params.set('cursor',next);const r=await fetch(`/api/admin/participants?${params}`,{signal,cache:'no-store'});const j=await responseJson(r,'/admin');if(signal?.aborted||n!==sequence.current)return;if(!r.ok){if([401,403].includes(r.status))setRows([]);throw new Error(friendlyRequestError(j,'Не удалось загрузить участников'));}setRows(prev=>next?[...prev,...j.rows]:j.rows);setTotal(j.total);setCursor(j.nextCursor);}
@@ -53,7 +56,9 @@ function ParticipantCard({id,onBack,onSelect}:{id:string;onBack:()=>void;onSelec
   useEffect(()=>{const c=new AbortController();void loadProfile(c.signal);return()=>c.abort();},[loadProfile]);
   const load=useCallback(async(next?:string,signal?:AbortSignal)=>{const n=++sequence.current;setBusy(true);setError(null);try{const params=new URLSearchParams({section});if(next)params.set('cursor',next);const r=await fetch(`/api/admin/participants/${id}?${params}`,{signal,cache:'no-store'});const j=await responseJson(r,'/admin');if(signal?.aborted||n!==sequence.current)return;if(!r.ok){if([401,403].includes(r.status)){setPage(null);setProfile(null);}throw new Error(friendlyRequestError(j,'Не удалось загрузить раздел'));}setPage(prev=>next&&prev&&prev.section===j.section?{...j,rows:[...prev.rows,...j.rows]}:j);}catch(e){if(!signal?.aborted&&n===sequence.current)setError(e instanceof Error?e.message:'Не удалось загрузить раздел');}finally{if(!signal?.aborted&&n===sequence.current)setBusy(false);}},[id,section]);
   const authorizedProfileId=profile?.participant.id;
+  const pendingNavigation=useRef(true);
   useEffect(()=>{if(!authorizedProfileId)return;const c=new AbortController();setPage(null);void load(undefined,c.signal);return()=>c.abort();},[load,authorizedProfileId]);
+  useEffect(()=>{if(!authorizedProfileId||!page||page.section!==section||!pendingNavigation.current)return;pendingNavigation.current=false;scrollToParticipants();},[authorizedProfileId,page,section]);
   const p=profile?.participant;
   return <section className="admin-participants participant-card"><button className="btn btn-ghost btn-sm participant-back" onClick={onBack}><ArrowLeft size={16}/>К списку участников</button>
     {profileError&&<div className="card"><p className="alert alert-error" role="alert">{profileError}</p><button className="btn btn-secondary" onClick={()=>void loadProfile()}>Повторить загрузку карточки</button></div>}
