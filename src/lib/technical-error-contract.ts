@@ -1,5 +1,7 @@
 /** Fixed vocabulary only: no URLs with tokens, request bodies, messages or stacks. */
 export const OPERATION_LABELS = {
+  '/api/admin/participants': 'Список участников',
+  '/api/admin/participants/[id]': 'Карточка участника',
   '/api/admin/acquiring-settings': 'Эквайринг Т-Банка',
   '/api/org/games/[id]/payment': 'Оплата корпоративной игры',
   '/api/admin/companies': 'Администрирование',

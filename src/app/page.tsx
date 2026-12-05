@@ -376,7 +376,7 @@ export default async function HomePage() {
             <div className="charity-petart">
               <CharityPetsArt />
             </div>
-            <div style={{ padding: '42px 44px' }}>
+            <div className="charity-banner-copy">
               <div className="eyebrow">✦ Добро без границ</div>
               <h2
                 className="h2-section"

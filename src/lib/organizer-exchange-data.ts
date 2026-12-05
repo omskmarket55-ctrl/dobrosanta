@@ -4,7 +4,7 @@ import { loadPickupSummaries } from './pickup-metadata';
 import type { ExchangeGift, ExchangePair, PickupMetadata } from './organizer-exchange';
 
 const personSelect = { id: true, firstName: true, lastName: true, email: true, login: true, phone: true } satisfies Prisma.UserSelect;
-const giftSelect = {
+export const giftSelect = {
   id: true, status: true, giver: { select: personSelect }, recipient: { select: personSelect },
   acceptDeadlineAt: true, shipDeadlineAt: true, acceptedAt: true, shippedAt: true, arrivedAt: true, verifiedAt: true, releasedAt: true, receivedAt: true,
   wish: { select: { title: true, description: true, interests: true, dislikes: true, productLinks: true, pickupPoint: { select: { provider: true, city: true, region: true, address: true, externalId: true, altAddress: true } } } },
@@ -15,7 +15,7 @@ const giftSelect = {
 type GiftRow = Prisma.AssignmentGetPayload<{ select: typeof giftSelect }>;
 const date = (d: Date | null) => d?.toISOString() ?? null;
 
-function giftDto(row: GiftRow, metadata: Map<string, PickupMetadata>): ExchangeGift {
+export function giftDto(row: GiftRow, metadata: Map<string, PickupMetadata>): ExchangeGift {
   const person = (p: GiftRow['giver']) => ({ id: p.id, name: `${p.firstName} ${p.lastName}`.trim(), email: p.email, login: p.login, phone: p.phone });
   const pickup = row.pickupSecret;
   return {

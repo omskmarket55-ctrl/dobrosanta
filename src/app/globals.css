@@ -983,3 +983,23 @@ textarea {
 .acquiring-webhook { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; margin: 14px 0; }
 .acquiring-webhook code { overflow-wrap: anywhere; min-width: 0; }
 .acquiring-settings .btn { white-space: normal; }
+
+.charity-banner-copy { padding: 42px 44px; min-width: 0; }
+.home-charity-amounts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.home-charity-amounts .btn { min-width: 0; padding: 10px 4px; }
+.home-charity-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; padding: 16px; margin: 0; border-radius: 16px; background: var(--color-snow); border: 1px solid var(--color-border); }
+.home-charity-stats > div { min-width: 0; }
+.home-charity-stats dt { font-size: 12px; color: var(--color-ink-subtle); font-weight: 600; overflow-wrap: anywhere; }
+.home-charity-stats dd { margin: 4px 0 0; font-size: 1.25rem; font-weight: 700; overflow-wrap: anywhere; }
+.home-charity-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.home-charity-actions .btn { white-space: normal; }
+.section[id] { scroll-margin-top: 85px; }
+@media (max-width:640px) {
+  .charity-banner-copy { padding: 28px 20px; }
+  .home-charity-amounts { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .home-charity-stats { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .home-charity-stats > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 12px; padding: 10px 0; }
+  .home-charity-stats > div + div { border-top: 1px solid var(--color-border); }
+  .home-charity-stats dd { margin: 0; text-align: right; }
+  .home-charity-actions { display: grid; grid-template-columns: minmax(0, 1fr); }
+}

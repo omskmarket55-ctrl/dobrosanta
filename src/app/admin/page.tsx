@@ -17,11 +17,12 @@ import {
 } from 'lucide-react';
 import TechnicalErrorJournal from '@/components/TechnicalErrorJournal';
 import AcquiringSettings from '@/components/AcquiringSettings';
+import AdminParticipants from '@/components/AdminParticipants';
 import AdminCompanies from '@/components/AdminCompanies';
 import { formatMskDate, formatRubles } from '@/lib/format';
 
 interface AdminData {
-  access: { canViewTechnicalErrors: boolean };
+  access: { canViewTechnicalErrors: boolean; canViewParticipants: boolean };
   metrics: {
     usersCount: number;
     gamesCount: number;
@@ -101,8 +102,8 @@ export default function AdminPage() {
   const [data, setData] = useState<AdminData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [tab, setTab] = useState<'draw' | 'moderation' | 'finance' | 'tickets' | 'email' | 'company' | 'companies' | 'audit' | 'errors' | 'acquiring'>('draw');
-  useEffect(() => { const section = new URLSearchParams(window.location.search).get('section'); if (section === 'companies' || section === 'errors' || section === 'acquiring') setTab(section); }, []);
+  const [tab, setTab] = useState<'draw' | 'moderation' | 'finance' | 'tickets' | 'email' | 'company' | 'companies' | 'audit' | 'errors' | 'acquiring' | 'participants'>('draw');
+  useEffect(() => { const section = new URLSearchParams(window.location.search).get('section'); if (section === 'companies' || section === 'errors' || section === 'acquiring' || section === 'participants') setTab(section); }, []);
   const [busy, setBusy] = useState(false);
 
   const [smtp, setSmtp] = useState({
@@ -333,6 +334,7 @@ export default function AdminPage() {
         </div>
 
         <div className="tabs">
+          {data.access?.canViewParticipants && <button type="button" className={`tab-btn ${tab === 'participants' ? 'tab-btn-active' : ''}`} onClick={() => setTab('participants')}>Участники</button>}
           <button type="button" className={`tab-btn ${tab === 'companies' ? 'tab-btn-active' : ''}`} onClick={() => setTab('companies')}>
             <Building2 size={14} style={{ marginRight: 6 }} /> Компании
           </button>
@@ -362,6 +364,7 @@ export default function AdminPage() {
         </div>
 
         {tab === 'companies' && <AdminCompanies />}
+        {tab === 'participants' && data.access?.canViewParticipants && <AdminParticipants />}
         {tab === 'errors' && data.access?.canViewTechnicalErrors && <TechnicalErrorJournal />}
         {tab === 'acquiring' && data.access?.canViewTechnicalErrors && <AcquiringSettings />}
 

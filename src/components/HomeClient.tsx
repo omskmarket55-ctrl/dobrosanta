@@ -20,7 +20,7 @@ export function CharityQuickSelector({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+      <div className="home-charity-amounts">
         {DONATION_AMOUNTS.map((amt) => {
           const active = selected === amt;
           return (
@@ -37,44 +37,34 @@ export function CharityQuickSelector({
         })}
       </div>
 
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-          gap: 12,
-          padding: 16,
-          borderRadius: 16,
-          background: 'var(--color-snow)',
-          border: '1px solid var(--color-border)',
-        }}
-      >
+      <dl className="home-charity-stats">
         <div>
-          <div style={{ fontSize: 12, color: 'var(--color-ink-subtle)', fontWeight: 600 }}>
+          <dt>
             Подтверждено
-          </div>
-          <div className="font-serif" style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--color-pine)' }}>
+          </dt>
+          <dd style={{ color: 'var(--color-pine)' }}>
             {collectedLabel}
-          </div>
+          </dd>
         </div>
         <div>
-          <div style={{ fontSize: 12, color: 'var(--color-ink-subtle)', fontWeight: 600 }}>
+          <dt>
             Перечислено приютам
-          </div>
-          <div className="font-serif" style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--color-cranberry)' }}>
+          </dt>
+          <dd style={{ color: 'var(--color-cranberry)' }}>
             {transferredLabel}
-          </div>
+          </dd>
         </div>
         <div>
-          <div style={{ fontSize: 12, color: 'var(--color-ink-subtle)', fontWeight: 600 }}>
+          <dt>
             Взносов
-          </div>
-          <div className="font-serif" style={{ fontSize: '1.25rem', fontWeight: 700, color: 'var(--color-ink)' }}>
+          </dt>
+          <dd>
             {donationsCount}
-          </div>
+          </dd>
         </div>
-      </div>
+      </dl>
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+      <div className="home-charity-actions">
         <Link href={`/charity?amount=${selected}`} className="btn btn-cranberry">
           <Heart size={17} />
           Помочь на {selected} ₽

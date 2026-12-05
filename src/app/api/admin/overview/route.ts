@@ -81,7 +81,7 @@ export async function GET() {
     const publicDrawPreview = publicGame ? await previewGameDraw(publicGame.id) : null;
 
     return NextResponse.json({
-      access: { canViewTechnicalErrors: staff.role === 'SUPERADMIN' },
+      access: { canViewTechnicalErrors: staff.role === 'SUPERADMIN', canViewParticipants: ['SUPERADMIN', 'MODERATOR'].includes(staff.role) },
       metrics: {
         usersCount,
         gamesCount: games.length,
