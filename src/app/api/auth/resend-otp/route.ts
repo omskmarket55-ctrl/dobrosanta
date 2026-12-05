@@ -23,9 +23,10 @@ export async function POST() {
     });
 
     if (recent) {
+      const retryAfterSeconds = Math.max(1, Math.ceil((recent.createdAt.getTime() + 60_000 - Date.now()) / 1000));
       return NextResponse.json(
-        { error: 'Повторная отправка кода возможна через 60 секунд' },
-        { status: 429 },
+        { error: `Повторная отправка кода возможна через ${retryAfterSeconds} сек.`, retryAfterSeconds },
+        { status: 429, headers: { 'Retry-After': String(retryAfterSeconds), 'Cache-Control': 'no-store' } },
       );
     }
 
@@ -39,14 +40,22 @@ export async function POST() {
       },
     });
 
-    await sendMail({
+    const delivery = await sendMail({
       to: user.email,
       subject: 'ДоброСанта — новый код подтверждения',
       text: `Ваш новый код подтверждения в ДоброСанте: ${otpCode}\nКод действителен 15 минут.`,
     });
 
+    if (!delivery.sent) {
+      return NextResponse.json(
+        { error: delivery.error ?? 'Не удалось отправить письмо с кодом. Повторите запрос через минуту.', retryAfterSeconds: 60 },
+        { status: 503, headers: { 'Retry-After': '60', 'Cache-Control': 'no-store' } },
+      );
+    }
+
     return NextResponse.json({
       sent: true,
+      retryAfterSeconds: 60,
       ...(process.env.DEMO_AUTH_ENABLED === 'true' || process.env.NODE_ENV !== 'production'
         ? { sandboxOtpCode: otpCode }
         : {}),

@@ -115,7 +115,7 @@ export async function POST(req: NextRequest) {
 
     await createSession(user.id, req.headers.get('user-agent') ?? undefined);
 
-    await sendMail({
+    const delivery = await sendMail({
       to: email,
       subject: 'ДоброСанта — код подтверждения регистрации',
       text: `Здравствуйте, ${user.firstName}!\n\nВаш код подтверждения в ДоброСанте: ${otpCode}\nКод действителен 15 минут.`,
@@ -123,6 +123,9 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json(
       {
+        otpSent: delivery.sent,
+        retryAfterSeconds: 60,
+        ...(!delivery.sent ? { otpDeliveryError: 'Аккаунт создан, но письмо с кодом не удалось отправить. Запросите новый код через минуту.' } : {}),
         user: {
           id: user.id,
           email: user.email,

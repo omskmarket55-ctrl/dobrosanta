@@ -2,7 +2,7 @@
 
 import { friendlyRequestError, monitoredFetch, responseJson } from '@/lib/client-diagnostics';
 
-import React, { useState, Suspense } from 'react';
+import React, { useEffect, useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { localReturnPath } from '@/lib/return-path';
@@ -37,6 +37,24 @@ function RegisterForm() {
   const [sandboxHint, setSandboxHint] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [codeSent, setCodeSent] = useState(false);
+  const [resendAvailableAt, setResendAvailableAt] = useState(0);
+  const [resendSeconds, setResendSeconds] = useState(0);
+
+  const startResendCountdown = (seconds = 60) => {
+    const delay = Number.isFinite(seconds) ? Math.max(1, Math.ceil(seconds)) : 60;
+    setResendSeconds(delay);
+    setResendAvailableAt(Date.now() + delay * 1000);
+  };
+
+  useEffect(() => {
+    if (step !== 'otp' || !resendAvailableAt) return;
+    const update = () => setResendSeconds(Math.max(0, Math.ceil((resendAvailableAt - Date.now()) / 1000)));
+    update();
+    const timer = window.setInterval(update, 1000);
+    return () => window.clearInterval(timer);
+  }, [step, resendAvailableAt]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -57,6 +75,9 @@ function RegisterForm() {
       if (data.sandboxOtpCode) {
         setSandboxHint(data.sandboxOtpCode);
       }
+      setCodeSent(data.otpSent !== false);
+      if (data.otpSent === false) setError(data.otpDeliveryError ?? 'Аккаунт создан, но письмо с кодом не удалось отправить. Запросите новый код через минуту.');
+      startResendCountdown(data.retryAfterSeconds ?? 60);
       setStep('otp');
     } catch {
       setError('Сетевая ошибка. Попробуйте ещё раз.');
@@ -86,6 +107,37 @@ function RegisterForm() {
     } catch {
       setError('Ошибка проверки кода');
     } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    if (loading || resendSeconds > 0) return;
+    setError(null);
+    setLoading(true);
+    setResending(true);
+    try {
+      const res = await fetch('/api/auth/resend-otp', { method: 'POST' });
+      const data = await responseJson(res, '/register');
+      if (data.retryAfterSeconds) startResendCountdown(data.retryAfterSeconds);
+      if (!res.ok) {
+        if (res.status === 503) setCodeSent(false);
+        setError(friendlyRequestError(data, 'Не удалось отправить код. Попробуйте ещё раз.'));
+        return;
+      }
+      if (data.alreadyVerified) {
+        router.push(nextUrl || (tierSlug ? `/account?tier=${encodeURIComponent(tierSlug)}` : '/account'));
+        router.refresh();
+        return;
+      }
+      setCodeSent(true);
+      setOtpCode('');
+      setSandboxHint(data.sandboxOtpCode ?? null);
+      startResendCountdown(data.retryAfterSeconds ?? 60);
+    } catch {
+      setError('Не удалось запросить новый код. Проверьте соединение и повторите попытку.');
+    } finally {
+      setResending(false);
       setLoading(false);
     }
   };
@@ -292,7 +344,14 @@ function RegisterForm() {
               </p>
             </form>
           ) : (
-            <form onSubmit={handleVerifyOtp} style={{ display: 'grid', gap: 16 }}>
+            <form className="otp-confirmation" onSubmit={handleVerifyOtp} style={{ display: 'grid', gap: 16 }}>
+              {codeSent && <div className="alert alert-info" role="status">
+                <CheckCircle2 size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+                <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>Код подтверждения отправлен на почту <strong>{form.email.trim()}</strong>.</span>
+              </div>}
+              <p style={{ fontSize: 14, color: 'var(--color-ink-muted)' }}>
+                Если код не пришёл, проверьте папку «Спам». Запросить новый код можно через 1 минуту после отправки.
+              </p>
               {sandboxHint && (
                 <div className="alert alert-info">
                   <CheckCircle2 size={18} style={{ flexShrink: 0, marginTop: 2 }} />
@@ -309,6 +368,8 @@ function RegisterForm() {
                   id="otp-code"
                   className="input"
                   required
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
                   maxLength={6}
                   value={otpCode}
                   onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
@@ -318,7 +379,11 @@ function RegisterForm() {
               </div>
 
               <button type="submit" className="btn btn-primary" disabled={loading}>
-                {loading ? 'Проверяем...' : 'Подтвердить контакты'}
+                {loading && !resending ? 'Проверяем...' : 'Подтвердить контакты'}
+              </button>
+
+              <button type="button" className="btn btn-secondary btn-sm" disabled={loading || resendSeconds > 0} onClick={() => void handleResendOtp()}>
+                {resending ? 'Отправляем код...' : resendSeconds > 0 ? `Запросить новый код через ${Math.floor(resendSeconds / 60)}:${String(resendSeconds % 60).padStart(2, '0')}` : 'Запросить новый код'}
               </button>
 
               <button
