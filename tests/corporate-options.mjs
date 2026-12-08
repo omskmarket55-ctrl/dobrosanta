@@ -31,7 +31,7 @@ for(let i=0;i<4;i++){
   const client=new Client();const r=await client.req('/api/auth/register-corporate',{...input,firstName:`Участник ${i+1}`});assert.equal(r.status,201,JSON.stringify(r.data));assert.ok(r.data.login);assert.equal(r.data.sandboxOtpCode,undefined);
   const me=(await client.req('/api/me')).data;assert.equal(me.user.email,null);assert.equal(me.user.phone,null);assert.equal(me.user.emailVerifiedAt,null);assert.equal(me.user.phoneVerifiedAt,null);assert.equal(me.user.corporateOnly,true);assert.ok(me.memberships.some(m=>m.gameId===game.id));
   assert.equal((await client.req('/api/org/games',{})).status,403);
-  people.push({client,login:r.data.login,userId:me.user.id});
+  people.push({client,login:r.data.login,userId:me.user.id,firstName:me.user.firstName,lastName:me.user.lastName});
 }
 const payload={budgetTierId:tiers[1].id,title:'Подарок для закрытой игры',description:'Небольшой тестовый подарок для проверки настроек',pickupPoint:{provider:'WILDBERRIES',city:'Москва',region:'Москва',address:'Тестовый ПВЗ Wildberries'}};
 assert.equal((await people[0].client.req(`/api/games/${game.id}/wish`,{...payload,budgetTierId:tiers[0].id})).status,422);
@@ -67,6 +67,15 @@ assert.equal((await admin.req(`/api/org/games/${publicId}/exchange`)).status,404
 let orgExchange=(await owner.req(exchangeApi)).data;assert.equal(orgExchange.pairs.length,2);assert.equal(orgExchange.pairs.flatMap(p=>p.assignments).length,4);assert.equal(orgExchange.access.canEdit,true);
 for(const pair of orgExchange.pairs){assert.equal(pair.assignments.length,2);assert.equal(pair.assignments[0].giver.id,pair.assignments[1].recipient.id);assert.equal(pair.assignments[1].giver.id,pair.assignments[0].recipient.id);for(const g of pair.assignments){assert.equal(g.pickupPoint.address,payload.pickupPoint.address);assert.equal(g.status,'ASSIGNED');assert.equal(g.giver.phone,null);}}
 const gifts=orgExchange.pairs.flatMap(p=>p.assignments),firstGift=gifts.find(g=>g.giver.id===people[0].userId),secondGift=gifts.find(g=>g.giver.id===people[1].userId),adminGift=gifts.find(g=>g.giver.id===people[3].userId);
+for(const p of people){
+  const d=(await p.client.req(`/api/games/${game.id}/dashboard`)).data;
+  const receiving=gifts.find(g=>g.recipient.id===p.userId),giving=gifts.find(g=>g.giver.id===p.userId);
+  const giver=people.find(person=>person.userId===receiving.giver.id),recipient=people.find(person=>person.userId===giving.recipient.id);
+  assert.equal(d.giving.status,'ASSIGNED');assert.equal(d.receiving.status,'ASSIGNED');
+  assert.deepEqual(d.giving.recipient,{firstName:recipient.firstName,lastName:recipient.lastName});
+  assert.deepEqual(d.receiving.giver,{firstName:giver.firstName,lastName:giver.lastName});
+  assert.equal(d.receiving.canViewPickupSecret,false,'Knowing a corporate partner does not release pickup secrets');
+}
 assert.equal((await admin.req(exchangeApi)).data.access.canEdit,false);
 assert.equal((await admin.req(exchangeApi+'?adminMode=edit')).data.access.canEdit,true);
 assert.equal((await admin.req(exchangeApi+'?adminMode=view',{assignmentId:firstGift.id})).status,403);

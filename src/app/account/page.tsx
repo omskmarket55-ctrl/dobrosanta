@@ -4,6 +4,8 @@ import { friendlyRequestError, monitoredFetch, responseJson } from '@/lib/client
 
 import { participantNextStep, participantProgress, type ParticipantAction, type ParticipantPickup } from '@/lib/participant-guidance';
 import { ParticipantNextAction, ParticipantProgress } from '@/components/ParticipantGuidance';
+import { CorporateExchangePerson } from '@/components/CorporateExchangePerson';
+import type { CorporatePartnerName } from '@/lib/corporate-exchange';
 import { PROVIDER_NAMES } from '@/lib/corporate-options';
 import React, { useEffect, useState, useCallback, useRef, Suspense } from 'react';
 import Link from 'next/link';
@@ -21,6 +23,9 @@ import {
   MapPin,
   Sparkles,
   ExternalLink,
+  Eye,
+  Clock3,
+  ArrowLeftRight,
 } from 'lucide-react';
 import {
   ASSIGNMENT_STATUS_LABELS,
@@ -132,6 +137,7 @@ interface DashboardPayload {
   giving: {
     id: string;
     status: string;
+    recipient?: CorporatePartnerName;
     acceptDeadlineAt: string;
     shipDeadlineAt: string;
     pair: { id: string; status: string; holdReason: string | null; openTicketsCount?: number };
@@ -151,6 +157,7 @@ interface DashboardPayload {
   receiving: {
     id: string;
     status: string;
+    giver?: CorporatePartnerName;
     canViewPickupSecret: boolean;
     pickupSummary?: ParticipantPickup | null;
     pair: { id: string; status: string; holdReason: string | null; openTicketsCount?: number };
@@ -615,6 +622,10 @@ function AccountContent() {
               {progress && <ParticipantProgress step={progress.step} complete={progress.complete} />}
             </div>
 
+            {dashboard.game.type === 'CORPORATE' && (dashboard.giving || dashboard.receiving) && <div className="corporate-pair-notice">
+              <Eye size={20} aria-hidden="true" /><div><strong>Ваша пара определена — вы видите друг друга.</strong><p>Имена открыты сразу после жеребьёвки в корпоративной игре.</p></div>
+            </div>}
+
             {/* MY WISH CARD OR 4-STEP WIZARD */}
             <div className="card" id="account-wish" tabIndex={-1}>
               <div
@@ -928,7 +939,9 @@ function AccountContent() {
                     )}
                   </div>
 
-                  {dashboard.giving && !boxOpened ? (
+                  {dashboard.game.type === 'CORPORATE' && dashboard.giving?.recipient && <CorporateExchangePerson person={dashboard.giving.recipient} direction="giving" />}
+
+                  {dashboard.giving && !boxOpened && dashboard.game.type !== 'CORPORATE' ? (
                     <GiftBoxReveal
                       tierTitle={dashboard.giving.wish.budgetTier.title}
                       onOpened={() => setBoxOpened(true)}
@@ -1084,11 +1097,16 @@ function AccountContent() {
 
                   {dashboard.receiving ? (
                     <>
+                      {dashboard.game.type === 'CORPORATE' && dashboard.receiving.giver && <CorporateExchangePerson person={dashboard.receiving.giver} direction="receiving" />}
                       <p style={{ fontSize: 14, color: 'var(--color-ink-muted)', lineHeight: 1.6 }}>
-                        Ваш ДоброСанта готовит для вас подарок. Личность дарителя скрыта, а данные
-                        для получения откроются автоматически, как только оба подарка в паре пройдут
-                        проверку.
+                        {dashboard.game.type === 'CORPORATE'
+                          ? 'Здесь можно следить за подготовкой и доставкой вашего подарка.'
+                          : 'Ваш ДоброСанта готовит для вас подарок. Личность дарителя скрыта, а данные для получения откроются автоматически, как только оба подарка в паре пройдут проверку.'}
                       </p>
+
+                      {dashboard.game.type === 'CORPORATE' && dashboard.receiving.status === 'ASSIGNED' && dashboard.receiving.pair.status !== 'HOLD' && !dashboard.receiving.pair.openTicketsCount && <div className="corporate-incoming-wait">
+                        <Clock3 size={18} aria-hidden="true" /><div><strong>Ожидаем подтверждения участия</strong><p>Даритель получил ваше желание. Когда он подтвердит участие, статус обновится.</p></div>
+                      </div>}
 
                       {dashboard.receiving.canViewPickupSecret ? (
                         <div style={{ display: 'grid', gap: 12 }}>
@@ -1150,6 +1168,7 @@ function AccountContent() {
                 </div>
               </div>
             )}
+            {dashboard.game.type === 'CORPORATE' && dashboard.giving && dashboard.receiving && dashboard.giving.pair.id === dashboard.receiving.pair.id && <p className="corporate-pair-caption"><ArrowLeftRight size={15} aria-hidden="true" />Вы обмениваетесь подарками друг с другом.</p>}
           </div>
         )}
 

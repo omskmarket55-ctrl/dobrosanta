@@ -4,13 +4,16 @@ import { allowedProviders } from '@/lib/corporate-options';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { AuthError, requireUser } from '@/lib/auth';
+import { corporatePartnerName, corporatePartnerSelect } from '@/lib/corporate-exchange';
 
 export const dynamic = 'force-dynamic';
+const headers = { 'Cache-Control': 'private, no-store, max-age=0' };
 
 /**
  * Returns the authenticated user's dashboard state for a specific game.
  * Strictly respects privacy & release rules:
- * - Never leaks giver's identity (PII) to recipient.
+ * - Corporate members see only the names of their own giver and recipient.
+ * - Public exchange retains anonymity and never selects partner names.
  * - Never includes PickupSecret ciphertext or code in this payload;
  *   recipient must fetch /api/assignments/:id/pickup only when RELEASED.
  */
@@ -35,7 +38,7 @@ export async function GET(
     });
 
     if (!game) {
-      return NextResponse.json({ error: 'Игра не найдена' }, { status: 404 });
+      return NextResponse.json({ error: 'Игра не найдена' }, { status: 404, headers });
     }
 
     const membership = await prisma.gameMembership.findUnique({
@@ -44,7 +47,7 @@ export async function GET(
 
     // Tenant isolation for corporate games (T07)
     if (game.type === 'CORPORATE' && (!membership || membership.status === 'REMOVED')) {
-      return NextResponse.json({ error: 'Нет доступа к этой корпоративной игре' }, { status: 403 });
+      return NextResponse.json({ error: 'Нет доступа к этой корпоративной игре' }, { status: 403, headers });
     }
 
     const myWish = await prisma.wish.findUnique({
@@ -56,6 +59,7 @@ export async function GET(
     const givingAssignment = await prisma.assignment.findFirst({
       where: { gameId: game.id, giverId: user.id, status: { not: 'CANCELLED' } },
       include: {
+        ...(game.type === 'CORPORATE' ? { recipient: { select: corporatePartnerSelect } } : {}),
         pair: { select: { id: true, status: true, holdReason: true, releasedAt: true, _count: { select: { tickets: { where: { status: { in: ['OPEN', 'IN_REVIEW'] } } } } } } },
         wish: {
           include: {
@@ -73,10 +77,11 @@ export async function GET(
       },
     });
 
-    // Assignment where I am the RECIPIENT ("Мне дарят") — zero giver PII & zero secret here!
+    // Corporate names are selected only after the current member's tenant access check.
     const receivingAssignment = await prisma.assignment.findFirst({
       where: { gameId: game.id, recipientId: user.id, status: { not: 'CANCELLED' } },
       select: {
+        ...(game.type === 'CORPORATE' ? { giver: { select: corporatePartnerSelect } } : {}),
         id: true,
         status: true,
         acceptDeadlineAt: true,
@@ -130,6 +135,7 @@ export async function GET(
       ),
       myWish,
       giving: givingAssignment ? { ...givingAssignment,
+        recipient: corporatePartnerName(game.type, givingAssignment.recipient),
         pair: { id: givingAssignment.pair.id, status: givingAssignment.pair.status, holdReason: givingAssignment.pair.holdReason, releasedAt: givingAssignment.pair.releasedAt, openTicketsCount: givingAssignment.pair._count.tickets },
         pickupSecret: givingAssignment.pickupSecret ? { id: givingAssignment.pickupSecret.id, storageUntil: givingAssignment.pickupSecret.storageUntil, version: givingAssignment.pickupSecret.version, revokedAt: givingAssignment.pickupSecret.revokedAt } : null,
         pickupSummary: pickupSummary(givingAssignment.pickupSecret),
@@ -137,6 +143,7 @@ export async function GET(
       receiving: receivingAssignment
         ? {
             ...receivingAssignment,
+            giver: corporatePartnerName(game.type, receivingAssignment.giver),
             pair: { id: receivingAssignment.pair.id, status: receivingAssignment.pair.status, holdReason: receivingAssignment.pair.holdReason, openTicketsCount: receivingAssignment.pair._count.tickets },
             pickupSecret: receivingAssignment.pickupSecret ? { storageUntil: receivingAssignment.pickupSecret.storageUntil, revokedAt: receivingAssignment.pickupSecret.revokedAt } : null,
             pickupSummary: pickupSummary(receivingAssignment.pickupSecret),
@@ -149,10 +156,10 @@ export async function GET(
               new Date(receivingAssignment.pickupSecret!.storageUntil!) > new Date(),
           }
         : null,
-    });
+    }, { headers });
   } catch (error) {
     if (error instanceof AuthError) {
-      return NextResponse.json({ error: error.message }, { status: error.status });
+      return NextResponse.json({ error: error.message }, { status: error.status, headers });
     }
 
     return technicalErrorResponse(error, '/api/games/[id]/dashboard', 'Ошибка загрузки кабинета игры', 'GET');
