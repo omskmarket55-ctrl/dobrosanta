@@ -2,6 +2,8 @@ import { requireCorporateTerm } from './corporate-access';
 import crypto from 'node:crypto';
 import { prisma } from './prisma';
 import { sha256 } from './crypto';
+import { AuthError } from './auth';
+import { loadCorporateRedrawState } from './corporate-redraw';
 
 export const DRAW_ALGORITHM_VERSION = 'mutual-pairs-fy-v1';
 
@@ -177,8 +179,8 @@ export async function findEligibleWishes(gameId: string, requireVerifiedAndPicku
  * Re-running with the same gameId/idempotencyKey returns the existing completed DrawRun
  * without re-shuffling.
  */
-export async function executeGameDraw(gameId: string, actorId?: string) {
-  const idempotencyKey = `draw:${gameId}:main`;
+export async function executeGameDraw(gameId: string, actorId?: string, repeat?: { previousDrawRunId: string }) {
+  const idempotencyKey = repeat ? `draw:${gameId}:repeat:${repeat.previousDrawRunId}` : `draw:${gameId}:main`;
 
   const existing = await prisma.drawRun.findUnique({
     where: { idempotencyKey },
@@ -203,6 +205,22 @@ export async function executeGameDraw(gameId: string, actorId?: string) {
       });
       if (existingInTx && existingInTx.status === 'COMPLETED') {
         return { drawRun: existingInTx, alreadyExecuted: true };
+      }
+
+      let redrawEntries: EligibleEntry[] | undefined;
+      if (repeat) {
+        // All assignment writes use the same pair locks; a shipment can never be lost to a redraw.
+        await tx.$queryRaw`SELECT id FROM "Pair" WHERE "gameId" = ${gameId} AND status <> 'CANCELLED' ORDER BY id FOR UPDATE`;
+        const { entries, preview } = await loadCorporateRedrawState(gameId, tx);
+        if (preview.previousDrawRunId !== repeat.previousDrawRunId) throw new AuthError('Результаты уже изменились. Обновите страницу и проверьте новую жеребьёвку.', 409);
+        if (!preview.available) throw new AuthError(preview.reason!, 409);
+        redrawEntries = entries;
+
+        await tx.pickupSecret.updateMany({ where: { assignment: { gameId, status: { not: 'CANCELLED' } } }, data: { revokedAt: new Date() } });
+        await tx.assignment.updateMany({ where: { gameId, status: { not: 'CANCELLED' } }, data: { status: 'CANCELLED' } });
+        await tx.pair.updateMany({ where: { gameId, status: { not: 'CANCELLED' } }, data: { status: 'CANCELLED', holdReason: 'Заменена повторной жеребьёвкой организатора' } });
+        // Keep the wishes and old results for history; only their participation state changes.
+        await tx.wish.updateMany({ where: { gameId, status: { in: ['MATCHED', 'WAITLISTED'] } }, data: { status: 'ACTIVE' } });
       }
 
       const requirePickup = game.type === 'PUBLIC' || game.deliveryMode === 'PICKUP_POINT';
@@ -231,7 +249,7 @@ export async function executeGameDraw(gameId: string, actorId?: string) {
         orderBy: { id: 'asc' },
       });
 
-      const entries: EligibleEntry[] = eligibleWishes.map((w) => ({
+      const entries: EligibleEntry[] = redrawEntries ?? eligibleWishes.map((w) => ({
         wishId: w.id,
         userId: w.userId,
         budgetTierId: w.budgetTierId,
@@ -311,17 +329,17 @@ export async function executeGameDraw(gameId: string, actorId?: string) {
             data: [
               {
                 userId: a.userId,
-                type: 'DRAW_MATCHED',
-                title: 'Жеребьёвка состоялась! Вам назначено желание',
-                body: 'Откройте подарочную коробку в личном кабинете и подтвердите участие в течение 24 часов.',
-                link: '/account',
+                type: repeat ? 'DRAW_REPEATED' : 'DRAW_MATCHED',
+                title: repeat ? 'Жеребьёвка проведена заново — проверьте новое назначение' : 'Жеребьёвка состоялась! Вам назначено желание',
+                body: repeat ? `Прежние назначения отменены. Посмотрите нового получателя и подтвердите участие в течение ${game.acceptHoursLimit} ч.` : 'Откройте подарочную коробку в личном кабинете и подтвердите участие в течение 24 часов.',
+                link: `/account?gameId=${gameId}`,
               },
               {
                 userId: b.userId,
-                type: 'DRAW_MATCHED',
-                title: 'Жеребьёвка состоялась! Вам назначено желание',
-                body: 'Откройте подарочную коробку в личном кабинете и подтвердите участие в течение 24 часов.',
-                link: '/account',
+                type: repeat ? 'DRAW_REPEATED' : 'DRAW_MATCHED',
+                title: repeat ? 'Жеребьёвка проведена заново — проверьте новое назначение' : 'Жеребьёвка состоялась! Вам назначено желание',
+                body: repeat ? `Прежние назначения отменены. Посмотрите нового получателя и подтвердите участие в течение ${game.acceptHoursLimit} ч.` : 'Откройте подарочную коробку в личном кабинете и подтвердите участие в течение 24 часов.',
+                link: `/account?gameId=${gameId}`,
               },
             ],
           });
@@ -338,9 +356,9 @@ export async function executeGameDraw(gameId: string, actorId?: string) {
             data: {
               userId: w.userId,
               type: 'DRAW_WAITLISTED',
-              title: 'Вы в листе ожидания',
-              body: 'В вашем ценовом диапазоне оказалось нечётное число участников. Покупать подарок сейчас не нужно — мы сообщим, если появится резервная пара.',
-              link: '/account',
+              title: repeat ? 'Повторная жеребьёвка: вы в листе ожидания' : 'Вы в листе ожидания',
+              body: `${repeat ? 'Прежние назначения отменены. ' : ''}В вашем ценовом диапазоне оказалось нечётное число участников. Покупать подарок сейчас не нужно — мы сообщим, если появится резервная пара.`,
+              link: `/account?gameId=${gameId}`,
             },
           });
           waitlistedCount++;
@@ -365,7 +383,7 @@ export async function executeGameDraw(gameId: string, actorId?: string) {
       await tx.auditLog.create({
         data: {
           actorId: actorId ?? null,
-          action: 'DRAW_EXECUTED',
+          action: repeat ? 'CORPORATE_DRAW_REPEATED' : 'DRAW_EXECUTED',
           entity: 'Game',
           entityId: gameId,
           metadata: {
@@ -374,6 +392,7 @@ export async function executeGameDraw(gameId: string, actorId?: string) {
             totalEligible: entries.length,
             pairsCreated,
             waitlistedCount,
+            ...(repeat ? { previousDrawRunId: repeat.previousDrawRunId } : {}),
           },
         },
       });

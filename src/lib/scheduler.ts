@@ -70,14 +70,13 @@ export async function runSchedulerTick(now = new Date()): Promise<SchedulerRepor
     const msToAccept = a.acceptDeadlineAt.getTime() - now.getTime();
     if (a.status === 'ASSIGNED' && msToAccept <= 0) {
       // Expired 24h accept window -> mark EXPIRED and HOLD pair
-      await prisma.$transaction([
-        prisma.assignment.update({ where: { id: a.id }, data: { status: 'EXPIRED' } }),
-        prisma.pair.updateMany({
-          where: { id: a.pairId, status: 'ACTIVE' },
-          data: { status: 'HOLD', holdReason: 'Истёк 24-часовой срок принятия обязательства' },
-        }),
-      ]);
-      expiredAssignments++;
+      const expired = await prisma.$transaction(async tx => {
+        await tx.$queryRaw`SELECT id FROM "Pair" WHERE id = ${a.pairId} FOR UPDATE`;
+        const result = await tx.assignment.updateMany({ where: { id: a.id, status: 'ASSIGNED', pair: { status: 'ACTIVE' } }, data: { status: 'EXPIRED' } });
+        if (result.count) await tx.pair.update({ where: { id: a.pairId }, data: { status: 'HOLD', holdReason: 'Истёк 24-часовой срок принятия обязательства' } });
+        return result.count;
+      });
+      expiredAssignments += expired;
       continue;
     }
 

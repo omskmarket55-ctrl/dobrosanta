@@ -31,7 +31,7 @@ export function giftDto(row: GiftRow, metadata: Map<string, PickupMetadata>): Ex
 }
 export async function loadExchangePairs(gameId: string, db: Prisma.TransactionClient = prisma, assignmentId?: string): Promise<ExchangePair[]> {
   const rows = await db.pair.findMany({
-    where: { gameId, ...(assignmentId ? { assignments: { some: { id: assignmentId } } } : {}) }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    where: { gameId, status: { not: 'CANCELLED' }, ...(assignmentId ? { assignments: { some: { id: assignmentId } } } : {}) }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     select: { id: true, status: true, holdReason: true, createdAt: true, releasedAt: true, completedAt: true,
       budgetTier: { select: { id: true, title: true, slug: true } },
       _count: { select: { tickets: { where: { status: { in: ['OPEN', 'IN_REVIEW'] } } } } },

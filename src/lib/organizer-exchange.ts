@@ -26,6 +26,7 @@ export interface ExchangePayload {
   serverTime: string; access: { canEdit: boolean; isAdmin: boolean };
   game: { id: string; title: string; status: string; drawAt: string | null };
   pairs: ExchangePair[];
+  redraw?: import('./corporate-redraw').CorporateRedrawPreview;
   waiting: Array<{ id: string; name: string; budget: string }>;
 }
 export const receivedGift = (g: ExchangeGift) => Boolean(g.receivedAt) || ['RECEIVED', 'COMPLETED'].includes(g.status);

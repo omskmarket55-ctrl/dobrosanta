@@ -57,7 +57,7 @@ export async function GET(
     const expiry = await corporateExpiry(game);
     // Stage progress stats WITHOUT exposing pickup codes, addresses, or pairings!
     const assignments = await prisma.assignment.findMany({
-      where: { gameId: game.id },
+      where: { gameId: game.id, status: { not: 'CANCELLED' } },
       select: { giverId: true, status: true },
     });
     const assignmentStatusByUser = new Map(assignments.map((a) => [a.giverId, a.status]));
@@ -134,6 +134,7 @@ const patchOrgSchema = z.discriminatedUnion('action', [
     membershipId: z.string().uuid(),
   }),
   z.object({ action: z.literal('run_draw') }),
+  z.object({ action: z.literal('repeat_draw'), previousDrawRunId: z.string().uuid(), confirmed: z.literal(true) }),
 ]);
 
 export async function PATCH(
@@ -247,6 +248,10 @@ export async function PATCH(
         data: { status: 'REMOVED' },
       });
       return NextResponse.json({ removed: true });
+    }
+
+    if (payload.action === 'repeat_draw') {
+      return NextResponse.json(await executeGameDraw(game.id, user.id, { previousDrawRunId: payload.previousDrawRunId }), { headers: { 'Cache-Control': 'private, no-store' } });
     }
 
     if (payload.action === 'run_draw') {

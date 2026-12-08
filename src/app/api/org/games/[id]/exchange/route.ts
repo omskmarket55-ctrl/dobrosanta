@@ -7,6 +7,7 @@ import { assertOrgGameAccess } from '@/lib/org-game-access';
 import { corporateExpiry, requireCorporateTerm } from '@/lib/corporate-access';
 import { loadExchangePairs } from '@/lib/organizer-exchange-data';
 import { reminderForGift } from '@/lib/organizer-exchange';
+import { loadCorporateRedrawState } from '@/lib/corporate-redraw';
 
 export const dynamic = 'force-dynamic';
 const headers = { 'Cache-Control': 'no-store, max-age=0' };
@@ -24,13 +25,14 @@ async function access(req: NextRequest, context: Context) {
 export async function GET(req: NextRequest, context: Context) {
   try {
     const { user, game, isAdmin, canEdit } = await access(req, context);
-    const [pairs, waiting, draw] = await Promise.all([
+    const [pairs, waiting, draw, redraw] = await Promise.all([
       loadExchangePairs(game.id),
       prisma.wish.findMany({ where: { gameId: game.id, status: 'WAITLISTED' }, select: { id: true, user: { select: { firstName: true, lastName: true } }, budgetTier: { select: { title: true } } }, orderBy: { createdAt: 'asc' } }),
       prisma.drawRun.findFirst({ where: { gameId: game.id, status: 'COMPLETED' }, orderBy: { completedAt: 'desc' }, select: { completedAt: true } }),
+      loadCorporateRedrawState(game.id).then(s => s.preview),
     ]);
     await prisma.auditLog.create({ data: { actorId: user.id, action: 'ORGANIZER_EXCHANGE_VIEWED', entity: 'Game', entityId: game.id, metadata: { pairsCount: pairs.length, isAdmin } } });
-    return NextResponse.json({ serverTime: new Date().toISOString(), access: { isAdmin, canEdit }, game: { id: game.id, title: game.title, status: game.status, drawAt: draw?.completedAt?.toISOString() ?? null }, pairs, waiting: waiting.map(w => ({ id: w.id, name: `${w.user.firstName} ${w.user.lastName}`.trim(), budget: w.budgetTier.title })) }, { headers });
+    return NextResponse.json({ serverTime: new Date().toISOString(), access: { isAdmin, canEdit }, game: { id: game.id, title: game.title, status: game.status, drawAt: draw?.completedAt?.toISOString() ?? null }, redraw, pairs, waiting: waiting.map(w => ({ id: w.id, name: `${w.user.firstName} ${w.user.lastName}`.trim(), budget: w.budgetTier.title })) }, { headers });
   } catch (error) { return failed(error); }
 }
 const reminderSchema = z.object({ assignmentId: z.string().uuid() });

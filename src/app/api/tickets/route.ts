@@ -41,6 +41,11 @@ export async function POST(req: NextRequest) {
 
     const data = parsed.data;
     const ticket = await prisma.$transaction(async (tx) => {
+      if (data.pairId) {
+        await tx.$queryRaw`SELECT id FROM "Pair" WHERE id = ${data.pairId} FOR UPDATE`;
+        const pair = await tx.pair.findUnique({ where: { id: data.pairId }, select: { status: true } });
+        if (!pair || pair.status === 'CANCELLED') throw new AuthError('Это назначение больше не активно. Обновите страницу игры.', 409);
+      }
       const created = await tx.ticket.create({
         data: {
           authorId: user.id,

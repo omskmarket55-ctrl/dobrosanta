@@ -8,6 +8,7 @@ import { ASSIGNMENT_STATUS_LABELS, formatMskDate, formatShortMskDate } from '@/l
 import { PROVIDER_NAMES } from '@/lib/corporate-options';
 import { countLabel, csvCell, exchangeStats, finishedPair, pairIssues, pairLabel, pairMatchesFilter, qrExpired, receivedGift, reminderForGift, shippedGift, type ExchangeFilter, type ExchangeGift, type ExchangePair, type ExchangePayload } from '@/lib/organizer-exchange';
 import './organizer-exchange.css';
+import type { CorporateRedrawPreview } from '@/lib/corporate-redraw';
 
 const fetch = monitoredFetch('/org/[id]');
 
@@ -32,7 +33,7 @@ function GiftState({ gift, now, paused = false }: { gift: ExchangeGift; now: Dat
 }
 function safeLink(raw: string) { try { const url = new URL(raw); return ['http:', 'https:'].includes(url.protocol) ? url.href : null; } catch { return null; } }
 
-export default function OrganizerExchange({ gameId, adminMode }: { gameId: string; adminMode: string }) {
+export default function OrganizerExchange({ gameId, adminMode, onRedrawn }: { gameId: string; adminMode: string; onRedrawn?: (message: string) => Promise<void> }) {
   const api = `/api/org/games/${gameId}/exchange?adminMode=${adminMode}`;
   const [data, setData] = useState<ExchangePayload | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -49,6 +50,11 @@ export default function OrganizerExchange({ gameId, adminMode }: { gameId: strin
   const [giftId, setGiftId] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
+  const redrawDialog = useRef<HTMLDialogElement>(null);
+  const redrawPending = useRef(false);
+  const [redrawConfirmation, setRedrawConfirmation] = useState<CorporateRedrawPreview | null>(null);
+  const [redrawing, setRedrawing] = useState(false);
+  const [redrawError, setRedrawError] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const load = useCallback(async (signal?: AbortSignal) => {
     setRefreshing(true);
@@ -89,6 +95,28 @@ export default function OrganizerExchange({ gameId, adminMode }: { gameId: strin
   }, [selectedId, selectedExists]); // Keep the dialog open when polling replaces the DTO.
   function open(pair: ExchangePair, id?: string) { setFeedback(null); setSelectedId(pair.id); setGiftId(id ?? pair.assignments[0]?.id ?? null); if (dialog.current) dialog.current.scrollTop = 0; }
   function reset() { setQuery(''); setFilter('all'); setBudget('all'); }
+  function confirmRedraw() {
+    if (!data?.access.canEdit || !data.redraw?.available || redrawing) return;
+    setRedrawConfirmation(data.redraw); setRedrawError(null);
+    redrawDialog.current?.showModal();
+  }
+  async function repeatDraw() {
+    if (!redrawConfirmation?.previousDrawRunId || redrawPending.current) return;
+    redrawPending.current = true; setRedrawing(true); setRedrawError(null);
+    try {
+      const res = await fetch(`/api/org/games/${gameId}?adminMode=${adminMode}`, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'repeat_draw', previousDrawRunId: redrawConfirmation.previousDrawRunId, confirmed: true }),
+      });
+      const json = await responseJson(res, '/org/[id]');
+      if (!res.ok) throw new Error(friendlyRequestError(json, 'Не удалось повторить жеребьёвку'));
+      const text = `Повторная жеребьёвка завершена. Пар: ${json.drawRun.pairsCreated}, в ожидании: ${json.drawRun.waitlistedCount}. Участникам отправлены новые назначения.`;
+      redrawDialog.current?.close(); setSelectedId(null); reset();
+      setFeedback({ text }); await load();
+      await onRedrawn?.(text);
+    } catch (e) { setRedrawError(e instanceof Error ? e.message : 'Не удалось повторить жеребьёвку'); await load(); }
+    finally { redrawPending.current = false; setRedrawing(false); }
+  }
   function exportCsv() {
     const header = ['Пара', 'Даритель', 'Email дарителя', 'Логин дарителя', 'Телефон дарителя', 'Получатель', 'Email получателя', 'Логин получателя', 'Телефон получателя', 'Желание', 'Описание желания', 'Бюджет', 'Способ получения из заявки', 'Способ отправки от дарителя', 'Город', 'Адрес', 'Заказ / маска номера', 'Статус', 'Срок подтверждения', 'Срок отправки', 'Участие подтверждено', 'Отправлено', 'Прибыло', 'Доставка проверена', 'Данные открыты', 'Получено', 'Срок хранения', 'Наличие QR', 'Срок QR', 'Наличие текстового кода', 'Замечания'];
     const rows = filtered.flatMap(pair => pair.assignments.map(g => [number(pair), g.giver.name, g.giver.email ?? '', g.giver.login ?? '', g.giver.phone ?? '', g.recipient.name, g.recipient.email ?? '', g.recipient.login ?? '', g.recipient.phone ?? '', g.wish.title, g.wish.description, pair.budget.title, PROVIDER_NAMES[g.pickupPoint?.provider ?? g.order?.provider ?? ''] ?? '', PROVIDER_NAMES[g.order?.provider ?? ''] ?? '', g.pickupPoint?.city ?? '', g.pickupPoint?.address ?? '', g.order?.maskedOrderRef ?? '', ASSIGNMENT_STATUS_LABELS[g.status] ?? g.status, displayDate(g.acceptDeadlineAt), displayDate(g.shipDeadlineAt), ...[g.acceptedAt, g.shippedAt, g.arrivedAt, g.verifiedAt, g.releasedAt, g.receivedAt, g.pickup?.storageUntil ?? g.order?.storageUntil ?? null].map(displayDate), pickupStatus(g, now), g.pickup?.qrExpiresAt ? displayDate(g.pickup.qrExpiresAt) : '', g.pickup?.hasCode ? 'Добавлен' : 'Не указан', pairIssues(pair, now).join(' · ')]));
@@ -116,7 +144,8 @@ export default function OrganizerExchange({ gameId, adminMode }: { gameId: strin
   return <section className="ox" aria-label="Жеребьёвка и доставка">
     {error && <div className="alert alert-error" role="alert">{error}</div>}
     {feedback && !selected && <div className={`alert ${feedback.error ? 'alert-error' : 'alert-success'}`} role="status">{feedback.text}</div>}
-    <div className="exchange-toolbar"><div>{data.game.drawAt ? <><span className="badge green"><Check size={12} />Жеребьёвка проведена</span><span className="draw-date">{formatShortMskDate(data.game.drawAt)}</span></> : <span className="badge gray">Жеребьёвка ещё не проведена</span>}</div><div className="exchange-actions"><button className="btn quiet" onClick={() => void load()} disabled={refreshing} aria-label="Обновить детали обмена"><RefreshCw size={15} />{refreshing ? 'Обновляем…' : 'Обновить'}</button><button className="btn" onClick={exportCsv} disabled={!pairs.length}><Download />Выгрузить детали обмена</button></div></div>
+    <div className="exchange-toolbar"><div>{data.game.drawAt ? <><span className="badge green"><Check size={12} />Жеребьёвка проведена</span><span className="draw-date">{formatShortMskDate(data.game.drawAt)}</span></> : <span className="badge gray">Жеребьёвка ещё не проведена</span>}</div><div className="exchange-actions"><button className="btn quiet" onClick={() => void load()} disabled={refreshing || redrawing} aria-label="Обновить детали обмена"><RefreshCw size={15} />{refreshing ? 'Обновляем…' : 'Обновить'}</button>{data.game.drawAt && data.access.canEdit && <button className="btn" disabled={!data.redraw?.available || redrawing} aria-describedby={data.redraw?.reason ? 'redraw-unavailable' : undefined} onClick={confirmRedraw}><RefreshCw size={15} />Повторить жеребьёвку</button>}<button className="btn" onClick={exportCsv} disabled={!pairs.length}><Download />Выгрузить детали обмена</button></div></div>
+    {data.game.drawAt && data.access.canEdit && data.redraw?.reason && <p id="redraw-unavailable" className="redraw-hint">{data.redraw.reason}</p>}
     <div className="stats">
       <div className="stat"><div className="stat-top">Участники в обмене<Users /></div><div className="stat-value">{stats.participants}<em>{countLabel(stats.participants, 'сотрудник', 'сотрудника', 'сотрудников')}</em></div><div className="stat-note">{pairs.length} {countLabel(pairs.length, 'пара', 'пары', 'пар')} · {data.waiting.length} в ожидании</div></div>
       <div className="stat"><div className="stat-top">Подтвердили отправку<Package /></div><div className="stat-value">{stats.shipped}<em>/ {stats.total} подарков</em></div><div className="bar"><span style={{ width: `${stats.total ? stats.shipped / stats.total * 100 : 0}%` }} /></div></div>
@@ -134,6 +163,16 @@ export default function OrganizerExchange({ gameId, adminMode }: { gameId: strin
       return <article className={`pair ${issues.length ? 'attention' : ''}`} key={pair.id}><header className="pair-head"><div className="pair-identity"><span className="pair-number">ПАРА {number(pair)}</span><div className="pair-names">{pair.assignments[0]?.giver.name ?? 'Нет назначения'}<ArrowLeftRight />{pair.assignments[0]?.recipient.name ?? 'Нет назначения'}</div></div><div className="pair-head-right"><span className="budget">{pair.budget.title}</span><span className={`badge ${label.tone}`}>{label.text}</span></div></header>{pair.assignments.map(g => <div className="gift-row" key={g.id}><div><div className="gift-title">{g.wish.title}</div><div className="gift-recipient">{g.giver.name}<ArrowRight />{g.recipient.name}</div></div><Provider gift={g} /><GiftState gift={g} now={now} paused={pair.status === 'HOLD' || pair.openTicketsCount > 0} /><span className={`qrstate ${qrExpired(g, now) || g.pickup?.revoked ? 'warn' : ''}`}><QrCode />{pickupStatus(g, now)}</span></div>)}<footer className="pair-bottom"><p className={issues.length ? 'warn' : ''}>{issues.length ? <AlertCircle /> : finishedPair(pair) ? <Check /> : <Clock />}<span>{issues[0] ?? (finishedPair(pair) ? 'Оба участника подтвердили получение подарков' : 'Сроки и история доступны в подробностях пары')}</span></p><button className="details-btn" onClick={() => open(pair)}>Подробнее<ArrowRight /></button></footer></article>;
     })}</div> : <div className="table-wrap"><table className="participants-table"><thead><tr><th>ДАРИТЕЛЬ → ПОЛУЧАТЕЛЬ</th><th>ЖЕЛАНИЕ</th><th>ПУНКТ ПОЛУЧЕНИЯ</th><th>ОТПРАВКА / ПОЛУЧЕНИЕ</th><th>ДЕТАЛИ</th></tr></thead><tbody>{filtered.flatMap(pair => pair.assignments.map(g => <tr key={g.id}><td><strong>{g.giver.name}</strong><small>→ {g.recipient.name}</small></td><td>{g.wish.title}<small>{pair.budget.title}</small></td><td><Provider gift={g} /><small>{g.pickupPoint?.address ?? 'Адрес не указан'}</small></td><td><GiftState gift={g} now={now} paused={pair.status === 'HOLD' || pair.openTicketsCount > 0} /><small>{g.shippedAt ? `Отправлен ${formatShortMskDate(g.shippedAt)}` : 'Отправка не подтверждена'}</small></td><td><button className="details-btn" onClick={() => open(pair, g.id)}>Открыть<ArrowRight /></button></td></tr>))}</tbody></table></div>}
     <p className="footnote"><Lock />Полные данные обмена доступны организатору этой компании. Действия с получением подарка остаются за участниками.</p>
+    <dialog ref={redrawDialog} className="redraw-dialog" aria-labelledby="redraw-title" onCancel={e => { if (redrawing) e.preventDefault(); }}>
+      <h2 id="redraw-title">Провести жеребьёвку заново?</h2>
+      <p>Все действующие заявки, включая лист ожидания, будут случайно распределены по новым парам в своих бюджетах.</p>
+      {redrawConfirmation && <p className="redraw-counts">Участников с заявками: <strong>{redrawConfirmation.totalEligible}</strong> · Пар: <strong>{redrawConfirmation.expectedPairs}</strong> · В ожидании: <strong>{redrawConfirmation.expectedWaitlist}</strong></p>}
+      <p>Прежние назначения и подтверждения участия будут отменены. Старые коды и QR перестанут действовать в сервисе. Участники получат уведомления и должны будут заново подтвердить участие; сроки начнутся с момента новой жеребьёвки.</p>
+      <p>Имена получателей могут частично совпасть с прежними. В группе из двух человек пара останется прежней.</p>
+      <p className="redraw-hint">Используйте эту возможность, пока никто не оформил и не отправил подарок. История предыдущей жеребьёвки сохранится.</p>
+      {redrawError && <p className="alert alert-error" role="alert">{redrawError}</p>}
+      <div className="redraw-buttons"><button type="button" className="btn" disabled={redrawing} onClick={() => redrawDialog.current?.close()}>Оставить текущие пары</button><button type="button" className="btn primary" disabled={redrawing} onClick={() => void repeatDraw()}>{redrawing ? 'Распределяем…' : 'Подтвердить повторную жеребьёвку'}</button></div>
+    </dialog>
     <dialog ref={dialog} aria-labelledby="exchange-detail-title" onClose={() => { setSelectedId(null); setFeedback(null); }} onClick={e => { if (e.target !== e.currentTarget) return; const rect = e.currentTarget.getBoundingClientRect(); if (e.clientX < rect.left || e.clientX > rect.right) e.currentTarget.close(); }}>
       {selected && gift && <><header className="drawer-top"><div className="drawer-title-row"><span className="drawer-eyebrow">ПАРА {number(selected)} · ПОДРОБНОСТИ ОБМЕНА</span><button className="icon-btn" aria-label="Закрыть подробности" onClick={() => dialog.current?.close()}><X /></button></div><h2 id="exchange-detail-title">{selected.assignments[0]?.giver.name}<span>↔</span>{selected.assignments[0]?.recipient.name}</h2><div className="drawer-meta"><span className={`badge ${pairLabel(selected, now).tone}`}>{pairLabel(selected, now).text}</span><span>{selected.budget.title}</span><span>{selected.assignments.length} {countLabel(selected.assignments.length, 'подарок', 'подарка', 'подарков')}</span></div></header><div className="drawer-body">
         <div className="direction-toggle" aria-label="Направление обмена">{selected.assignments.map(g => <button key={g.id} className={gift.id === g.id ? 'active' : ''} aria-pressed={gift.id === g.id} onClick={() => { setGiftId(g.id); setFeedback(null); }}>{g.giver.name}<ArrowRight />{g.recipient.name}</button>)}</div>

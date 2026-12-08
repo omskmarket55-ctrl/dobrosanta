@@ -133,9 +133,11 @@ export async function POST(
       if (assignment.status !== 'ASSIGNED') {
         return NextResponse.json({ error: 'Обязательство уже обработано' }, { status: 409 });
       }
-      const updated = await prisma.assignment.update({
-        where: { id: assignment.id },
-        data: { status: 'ACCEPTED', acceptedAt: now },
+      const updated = await prisma.$transaction(async tx => {
+        await tx.$queryRaw`SELECT id FROM "Pair" WHERE id = ${assignment.pairId} FOR UPDATE`;
+        const current = await tx.assignment.findUniqueOrThrow({ where: { id: assignment.id }, include: { pair: true } });
+        if (current.status !== 'ASSIGNED' || current.pair.status !== 'ACTIVE') throw new AuthError('Назначение изменилось. Обновите страницу.', 409);
+        return tx.assignment.update({ where: { id: assignment.id }, data: { status: 'ACCEPTED', acceptedAt: now } });
       });
       return NextResponse.json({ assignment: updated });
     }
@@ -149,6 +151,9 @@ export async function POST(
         );
       }
       await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Pair" WHERE id = ${assignment.pairId} FOR UPDATE`;
+        const current = await tx.assignment.findUniqueOrThrow({ where: { id: assignment.id }, include: { pair: true } });
+        if (!['ASSIGNED', 'ACCEPTED'].includes(current.status) || current.pair.status !== 'ACTIVE') throw new AuthError('Назначение изменилось. Обновите страницу.', 409);
         await tx.assignment.update({
           where: { id: assignment.id },
           data: { status: 'DECLINED' },
@@ -183,6 +188,9 @@ export async function POST(
       const eta = payload.estimatedArrival ? new Date(payload.estimatedArrival) : null;
 
       await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Pair" WHERE id = ${assignment.pairId} FOR UPDATE`;
+        const current = await tx.assignment.findUniqueOrThrow({ where: { id: assignment.id }, include: { pair: true } });
+        if (!['ACCEPTED', 'ORDERED'].includes(current.status) || current.pair.status !== 'ACTIVE') throw new AuthError('Назначение изменилось. Обновите страницу.', 409);
         await tx.giftOrder.upsert({
           where: { assignmentId: assignment.id },
           create: {

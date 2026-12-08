@@ -407,7 +407,7 @@ export default function OrgGameDashboardPage() {
         </>)}
 
         {activeSection === 'settings' && <CompanyGameSettings api={gameApi} editable={data.access.canEdit && !['DRAWN', 'COMPLETED', 'CANCELLED'].includes(data.game.status)} onSaved={loadData} />}
-        {activeSection === 'exchange' && <OrganizerExchange key={gameId} gameId={gameId} adminMode={mode} />}
+        {activeSection === 'exchange' && <OrganizerExchange key={gameId} gameId={gameId} adminMode={mode} onRedrawn={async text => { setNotice(text); await loadData(); }} />}
         {activeSection === 'participants' && (<>
         {newCredentials && <div className="alert alert-info" style={{ marginBottom: 18 }}><div>
           <strong>Новый доступ сотрудника — сохраните и передайте лично</strong>
