@@ -5,6 +5,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { AuthError, requireUser } from '@/lib/auth';
 import { corporatePartnerName, corporatePartnerSelect } from '@/lib/corporate-exchange';
+import { pickupAccess, corporateReceiptAvailable } from '@/lib/pickup-access';
 
 export const dynamic = 'force-dynamic';
 const headers = { 'Cache-Control': 'private, no-store, max-age=0' };
@@ -12,10 +13,10 @@ const headers = { 'Cache-Control': 'private, no-store, max-age=0' };
 /**
  * Returns the authenticated user's dashboard state for a specific game.
  * Strictly respects privacy & release rules:
- * - Corporate members see only the names of their own giver and recipient.
+ * - Corporate members see their recipient's name; the giver's identity stays hidden.
  * - Public exchange retains anonymity and never selects partner names.
  * - Never includes PickupSecret ciphertext or code in this payload;
- *   recipient must fetch /api/assignments/:id/pickup only when RELEASED.
+ *   recipients use the guarded pickup endpoint (corporate access has no mutual-release wait).
  */
 export async function GET(
   _req: NextRequest,
@@ -77,11 +78,12 @@ export async function GET(
       },
     });
 
-    // Corporate names are selected only after the current member's tenant access check.
+    // Incoming gift data never selects the giver's identity.
     const receivingAssignment = await prisma.assignment.findFirst({
       where: { gameId: game.id, recipientId: user.id, status: { not: 'CANCELLED' } },
       select: {
-        ...(game.type === 'CORPORATE' ? { giver: { select: corporatePartnerSelect } } : {}),
+        // This is the recipient's own wish; expose its pickup point only for corporate games below.
+        wish: { select: { pickupPoint: { select: { provider: true, city: true, region: true, address: true, externalId: true, altAddress: true } } } },
         id: true,
         status: true,
         acceptDeadlineAt: true,
@@ -95,6 +97,7 @@ export async function GET(
         pair: { select: { id: true, status: true, holdReason: true, _count: { select: { tickets: { where: { status: { in: ['OPEN', 'IN_REVIEW'] } } } } } } },
         giftOrder: {
           select: {
+            ...(game.type === 'CORPORATE' ? { maskedOrderRef: true } : {}),
             provider: true,
             estimatedArrival: true,
             storageUntil: true,
@@ -103,6 +106,7 @@ export async function GET(
         pickupSecret: {
           select: {
             id: true, detailsMetadata: true,
+            version: true,
             storageUntil: true,
             revokedAt: true,
           },
@@ -112,6 +116,7 @@ export async function GET(
 
     const summaries = await loadPickupSummaries([givingAssignment?.pickupSecret, receivingAssignment?.pickupSecret].filter((s): s is NonNullable<typeof s> => Boolean(s)));
     const pickupSummary = (secret: { id: string; storageUntil: Date | null; revokedAt: Date | null } | null) => secret ? { ...summaries.get(secret.id), storageUntil: secret.storageUntil?.toISOString() ?? null, revoked: Boolean(secret.revokedAt) } : null;
+    const receivingAccess = receivingAssignment ? pickupAccess({ gameType: game.type, gameStatus: game.status, assignmentStatus: receivingAssignment.status, pairStatus: receivingAssignment.pair.status, openTicketsCount: receivingAssignment.pair._count.tickets, secret: receivingAssignment.pickupSecret, now: new Date() }) : null;
     return NextResponse.json({
       serverTime: new Date().toISOString(),
       game: {
@@ -143,17 +148,14 @@ export async function GET(
       receiving: receivingAssignment
         ? {
             ...receivingAssignment,
-            giver: corporatePartnerName(game.type, receivingAssignment.giver),
+            wish: undefined,
+            pickupPoint: game.type === 'CORPORATE' ? receivingAssignment.wish?.pickupPoint ?? null : undefined,
             pair: { id: receivingAssignment.pair.id, status: receivingAssignment.pair.status, holdReason: receivingAssignment.pair.holdReason, openTicketsCount: receivingAssignment.pair._count.tickets },
-            pickupSecret: receivingAssignment.pickupSecret ? { storageUntil: receivingAssignment.pickupSecret.storageUntil, revokedAt: receivingAssignment.pickupSecret.revokedAt } : null,
+            pickupSecret: receivingAssignment.pickupSecret ? { storageUntil: receivingAssignment.pickupSecret.storageUntil, revokedAt: receivingAssignment.pickupSecret.revokedAt, version: receivingAssignment.pickupSecret.version } : null,
             pickupSummary: pickupSummary(receivingAssignment.pickupSecret),
-            canViewPickupSecret:
-              receivingAssignment.status === 'RELEASED' &&
-              receivingAssignment.pair.status === 'RELEASED' &&
-              receivingAssignment.pair._count.tickets === 0 &&
-              Boolean(receivingAssignment.pickupSecret?.storageUntil) &&
-              !receivingAssignment.pickupSecret?.revokedAt &&
-              new Date(receivingAssignment.pickupSecret!.storageUntil!) > new Date(),
+            pickupAccessReason: game.type === 'CORPORATE' ? receivingAccess?.reason : undefined,
+            canConfirmReceived: game.type === 'CORPORATE' ? corporateReceiptAvailable({ gameStatus: game.status, assignmentStatus: receivingAssignment.status, pairStatus: receivingAssignment.pair.status, openTicketsCount: receivingAssignment.pair._count.tickets }) : receivingAssignment.status === 'RELEASED',
+            canViewPickupSecret: Boolean(receivingAccess?.allowed && (game.type === 'CORPORATE' || receivingAssignment.status === 'RELEASED')),
           }
         : null,
     }, { headers });

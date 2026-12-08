@@ -1,5 +1,6 @@
 import { technicalErrorResponse } from '@/lib/technical-errors';
 import { allowedProviders } from '@/lib/corporate-options';
+import { corporateReceiptAvailable } from '@/lib/pickup-access';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { MarketplaceProvider } from '@prisma/client';
@@ -49,7 +50,7 @@ export async function POST(
 
     const assignment = await prisma.assignment.findUnique({
       where: { id: assignmentId },
-      include: { pair: { include: { assignments: true } } },
+      include: { game: { select: { type: true, status: true } }, pair: { include: { assignments: true } } },
     });
 
     if (!assignment) {
@@ -64,14 +65,17 @@ export async function POST(
       if (assignment.recipientId !== user.id) {
         return NextResponse.json({ error: 'Подтвердить получение может только получатель' }, { status: 403 });
       }
-      if (assignment.status !== 'RELEASED') {
-        return NextResponse.json(
-          { error: 'Подтвердить получение можно только после открытия данных выдачи' },
-          { status: 409 },
-        );
-      }
-
       const result = await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Pair" WHERE id = ${assignment.pairId} FOR UPDATE`;
+        const current = await tx.assignment.findUniqueOrThrow({ where: { id: assignment.id }, include: { game: { select: { type: true, status: true } }, pair: { include: { tickets: { where: { status: { in: ['OPEN','IN_REVIEW'] } } } } } } });
+        if (current.game.type === 'CORPORATE') {
+          const membership = await tx.gameMembership.findUnique({ where: { gameId_userId: { gameId: current.gameId, userId: user.id } }, select: { status: true } });
+          if (!membership || membership.status === 'REMOVED') throw new AuthError('Нет доступа к этой корпоративной игре', 403);
+          if (['RECEIVED','COMPLETED'].includes(current.status)) return { alreadyReceived: true, pairCompleted: current.pair.status === 'COMPLETED' };
+          if (!corporateReceiptAvailable({ gameStatus: current.game.status, assignmentStatus: current.status, pairStatus: current.pair.status, openTicketsCount: current.pair.tickets.length })) throw new AuthError('Подтвердить получение можно после отметки отправки подарка, когда обмен активен', 409);
+        } else if (current.status !== 'RELEASED') {
+          throw new AuthError('Подтвердить получение можно только после открытия данных выдачи', 409);
+        }
         const updated = await tx.assignment.update({
           where: { id: assignment.id },
           data: { status: 'RECEIVED', receivedAt: now },
@@ -216,7 +220,7 @@ export async function POST(
             userId: assignment.recipientId,
             type: 'GIFT_SHIPPED',
             title: 'Ваш подарок заказан и уже в пути!',
-            body: 'Даритель оформил доставку. Когда оба подарка в паре прибудут и пройдут проверку, данные выдачи откроются одновременно.',
+            body: assignment.game.type === 'CORPORATE' ? 'Даритель оформил доставку. Данные получения доступны в вашем кабинете по мере добавления дарителем.' : 'Даритель оформил доставку. Когда оба подарка в паре прибудут и пройдут проверку, данные выдачи откроются одновременно.',
             link: '/account',
           },
         });
@@ -298,7 +302,7 @@ export async function POST(
       return NextResponse.json({
         status: 'ARRIVED',
         message:
-          'Данные выдачи зашифрованы и отправлены на проверку модератору. Открытие произойдёт одновременно для обеих сторон после проверки.',
+          assignment.game.type === 'CORPORATE' ? 'Данные получения сохранены и уже доступны получателю в личном кабинете.' : 'Данные выдачи зашифрованы и отправлены на проверку модератору. Открытие произойдёт одновременно для обеих сторон после проверки.',
       });
     }
 

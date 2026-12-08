@@ -57,9 +57,11 @@ export function canReleasePair(params: {
  */
 export async function tryAtomicReleasePair(pairId: string, actorId?: string): Promise<ReleaseCheckResult> {
   return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Pair" WHERE id = ${pairId} FOR UPDATE`;
     const pair = await tx.pair.findUnique({
       where: { id: pairId },
       include: {
+        game: { select: { type: true } },
         assignments: {
           include: { pickupSecret: true },
         },
@@ -101,7 +103,7 @@ export async function tryAtomicReleasePair(pairId: string, actorId?: string): Pr
       data: pair.assignments.map((a) => ({
         userId: a.recipientId,
         type: 'PICKUP_RELEASED',
-        title: 'Оба подарка проверены! Данные выдачи открыты',
+        title: pair.game.type === 'CORPORATE' ? 'Обе доставки подтверждены' : 'Оба подарка проверены! Данные выдачи открыты',
         body: 'Ваш подарок ждёт вас в ПВЗ. Откройте личный кабинет, чтобы безопасно просмотреть данные для получения.',
         link: '/account',
       })),

@@ -30,14 +30,15 @@ async function main(){
     const corp=await game('CORPORATE',[a,b]),pub=await game('PUBLIC',[a,outsider]);
     for(const [member,partner]of[[a,b],[b,a]]){
       const r=await get(`/api/games/${corp.id}/dashboard`,member.cookie);assert.equal(r.status,200);assert.match(r.cache??'',/no-store/);
-      const names={firstName:partner.firstName,lastName:partner.lastName};assert.deepEqual(r.data.giving.recipient,names);assert.deepEqual(r.data.receiving.giver,names);assert.equal(r.data.giving.status,'ASSIGNED');assert.equal(r.data.receiving.status,'ASSIGNED');assert.equal(r.data.receiving.canViewPickupSecret,false);
+      const names={firstName:partner.firstName,lastName:partner.lastName};assert.deepEqual(r.data.giving.recipient,names);assert.ok(!Object.hasOwn(r.data.receiving,'giver'));assert.ok(!Object.hasOwn(r.data.receiving,'giverId'));assert.equal(r.data.giving.status,'ASSIGNED');assert.equal(r.data.receiving.status,'ASSIGNED');assert.equal(r.data.receiving.canViewPickupSecret,member.id===a.id);
       const raw=JSON.stringify(r.data);for(const secret of[partner.email,'PRIVATE-PICKUP-CODE-'+corp.id,'passwordHash','ciphertext','authTag'])if(secret)assert.ok(!raw.includes(secret));
-      assert.equal((await get(`/api/assignments/${r.data.receiving.id}/pickup`,member.cookie)).status,403);
+      const pickup=await get(`/api/assignments/${r.data.receiving.id}/pickup`,member.cookie);assert.equal(pickup.status,member.id===a.id?200:404);if(pickup.status===200){assert.equal(pickup.data.pickupCode,'PRIVATE-PICKUP-CODE-'+corp.id);assert.equal(pickup.data.storageUntil,null);assert.match(pickup.cache??'',/no-store/);}
     }
     const hidden=await get(`/api/games/${pub.id}/dashboard`,a.cookie);assert.equal(hidden.status,200);assert.ok(!Object.hasOwn(hidden.data.giving,'recipient'));assert.ok(!Object.hasOwn(hidden.data.receiving,'giver'));assert.ok(!Object.hasOwn(hidden.data.receiving,'giverId'));assert.ok(!JSON.stringify(hidden.data).includes(outsider.firstName));assert.ok(!JSON.stringify(hidden.data).includes('PRIVATE-PICKUP-CODE-'+pub.id));
     assert.equal((await get(`/api/games/${corp.id}/dashboard`)).status,401);assert.equal((await get(`/api/games/${corp.id}/dashboard`,outsider.cookie)).status,403);
     await db.gameMembership.update({where:{gameId_userId:{gameId:corp.id,userId:b.id}},data:{status:'REMOVED'}});assert.equal((await get(`/api/games/${corp.id}/dashboard`,b.cookie)).status,403);
-    console.log('PASS identity API: corporate names before acceptance for ordinary/closed employees, names-only DTO, public anonymity, membership isolation, removed-member rejection, no-store and unchanged pickup locks');
+    assert.equal((await get(`/api/assignments/${pub.assignments[1].id}/pickup`,a.cookie)).status,403);
+    console.log('PASS identity API: corporate recipient name and immediate existing pickup data, hidden giver in receiving DTO, public anonymity and pickup gates, membership isolation, removed-member rejection and no-store');
   }finally{
     await db.assignment.deleteMany({where:{gameId:{in:games}}});await db.pair.deleteMany({where:{gameId:{in:games}}});await db.drawRun.deleteMany({where:{gameId:{in:games}}});await db.wish.deleteMany({where:{gameId:{in:games}}});await db.game.deleteMany({where:{id:{in:games}}});if(organizationId)await db.organization.delete({where:{id:organizationId}});await db.user.deleteMany({where:{id:{in:users}}});
   }

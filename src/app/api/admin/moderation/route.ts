@@ -52,6 +52,7 @@ export async function POST(req: NextRequest) {
       }
 
       await prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Pair" WHERE id = ${evidence.assignment.pairId} FOR UPDATE`;
         await tx.evidence.update({
           where: { id: evidence.id },
           data: {
@@ -63,8 +64,8 @@ export async function POST(req: NextRequest) {
         });
 
         if (payload.decision === 'APPROVED' && evidence.stage === 'ARRIVAL_PROOF') {
-          await tx.assignment.update({
-            where: { id: evidence.assignmentId },
+          await tx.assignment.updateMany({
+            where: { id: evidence.assignmentId, status: { notIn: ['RECEIVED', 'COMPLETED', 'CANCELLED'] } },
             data: { status: 'READY_VERIFIED', verifiedAt: now },
           });
         }

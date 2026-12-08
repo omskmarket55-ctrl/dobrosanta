@@ -1029,3 +1029,8 @@ textarea {
   .corporate-exchange-person-caption { font-size: 11px; }
   .corporate-pair-caption { align-items: flex-start; font-size: 11px; text-align: center; }
 }
+
+.corporate-pickup-details,.corporate-receiving-order { display: grid; gap: 12px; min-width: 0; }
+.corporate-pickup-details h4 { margin: 0; font-size: 15px; }
+.corporate-pickup-instructions { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
+.corporate-receiving-order { font-size: 13px; overflow-wrap: anywhere; }

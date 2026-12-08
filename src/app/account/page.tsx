@@ -25,7 +25,6 @@ import {
   ExternalLink,
   Eye,
   Clock3,
-  ArrowLeftRight,
 } from 'lucide-react';
 import {
   ASSIGNMENT_STATUS_LABELS,
@@ -39,7 +38,8 @@ import {
   formatRubles,
 } from '@/lib/format';
 import { GiftBoxReveal, ConfettiBurst } from '@/components/GiftBoxReveal';
-import { PickupDetailsForm, PickupDetailsView, type PickupViewData } from '@/components/PickupDetails';
+import { PickupDetailsForm, PickupDetailsView, CorporatePickupDetails, type PickupViewData } from '@/components/PickupDetails';
+import type { PickupAccessReason } from '@/lib/pickup-access';
 
 const fetch = monitoredFetch('/account');
 
@@ -157,11 +157,14 @@ interface DashboardPayload {
   receiving: {
     id: string;
     status: string;
-    giver?: CorporatePartnerName;
     canViewPickupSecret: boolean;
+    canConfirmReceived?: boolean;
+    pickupAccessReason?: PickupAccessReason;
+    pickupSecret?: { version: number } | null;
+    pickupPoint?: { provider: string; city: string; region: string; address: string; externalId: string | null; altAddress: string | null } | null;
     pickupSummary?: ParticipantPickup | null;
     pair: { id: string; status: string; holdReason: string | null; openTicketsCount?: number };
-    giftOrder: { provider: string; estimatedArrival: string | null; storageUntil: string | null } | null;
+    giftOrder: { provider: string; maskedOrderRef?: string; estimatedArrival: string | null; storageUntil: string | null } | null;
   } | null;
 }
 
@@ -405,7 +408,7 @@ function AccountContent() {
     try {
       if (action === 'wish' && dashboard?.game.status === 'OPEN' && (!dashboard.myWish || ['DRAFT', 'CANCELLED'].includes(dashboard.myWish.status))) { setWizardOpen(true); setWizardStep(1); }
       if (action === 'giving' || action === 'pickup') setBoxOpened(true);
-      if (action === 'receiving' && dashboard?.receiving) await handleRevealPickupSecret(dashboard.receiving.id);
+      if (action === 'receiving' && dashboard?.receiving && dashboard.game.type !== 'CORPORATE') await handleRevealPickupSecret(dashboard.receiving.id);
       const id = ({ wish: 'account-wish', verify: 'account-verification', giving: 'account-giving', pickup: 'account-pickup', receiving: 'account-receiving' } as const)[action];
       requestAnimationFrame(() => requestAnimationFrame(() => { const el = document.getElementById(id) ?? document.getElementById('account-giving'); el?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'center' }); el?.focus({ preventScroll: true }); }));
     } finally { setNextBusy(false); }
@@ -1076,7 +1079,7 @@ function AccountContent() {
                         </div>
                       )}
                       {['ACCEPTED', 'ORDERED', 'SHIPPED', 'ARRIVED', 'READY_VERIFIED', 'RELEASED'].includes(dashboard.giving.status) && ['ACTIVE', 'RELEASED'].includes(dashboard.giving.pair.status) && (
-                        <div id="account-pickup" tabIndex={-1}><PickupDetailsForm key={dashboard.giving.id} assignmentId={dashboard.giving.id} onSaved={text => { setMessage({ type: 'success', text }); void loadMe(); if (selectedGameId) void loadDashboard(selectedGameId, true); }} /></div>
+                        <div id="account-pickup" tabIndex={-1}><PickupDetailsForm key={dashboard.giving.id} assignmentId={dashboard.giving.id} corporate={dashboard.game.type === 'CORPORATE'} onSaved={text => { setMessage({ type: 'success', text }); void loadMe(); if (selectedGameId) void loadDashboard(selectedGameId, true); }} /></div>
                       )}
                     </>
                   ) : null}
@@ -1097,7 +1100,6 @@ function AccountContent() {
 
                   {dashboard.receiving ? (
                     <>
-                      {dashboard.game.type === 'CORPORATE' && dashboard.receiving.giver && <CorporateExchangePerson person={dashboard.receiving.giver} direction="receiving" />}
                       <p style={{ fontSize: 14, color: 'var(--color-ink-muted)', lineHeight: 1.6 }}>
                         {dashboard.game.type === 'CORPORATE'
                           ? 'Здесь можно следить за подготовкой и доставкой вашего подарка.'
@@ -1108,7 +1110,15 @@ function AccountContent() {
                         <Clock3 size={18} aria-hidden="true" /><div><strong>Ожидаем подтверждения участия</strong><p>Даритель получил ваше желание. Когда он подтвердит участие, статус обновится.</p></div>
                       </div>}
 
-                      {dashboard.receiving.canViewPickupSecret ? (
+                      {dashboard.game.type === 'CORPORATE' ? <>
+                        {(dashboard.receiving.pickupPoint || dashboard.receiving.giftOrder) && <div className="card-frost corporate-receiving-order">
+                          {dashboard.receiving.pickupPoint && <div><strong>Пункт получения вашего подарка</strong><p>{PROVIDER_LABELS[dashboard.receiving.pickupPoint.provider]} · {dashboard.receiving.pickupPoint.city}, {dashboard.receiving.pickupPoint.address}</p>{dashboard.receiving.pickupPoint.externalId && <p>Пункт: {dashboard.receiving.pickupPoint.externalId}</p>}</div>}
+                          {dashboard.receiving.giftOrder?.maskedOrderRef && <p><strong>Номер / маска заказа:</strong> {dashboard.receiving.giftOrder.maskedOrderRef}</p>}
+                          {dashboard.receiving.giftOrder?.estimatedArrival && <p><strong>Ожидаемое прибытие:</strong> {formatMskDate(dashboard.receiving.giftOrder.estimatedArrival)}</p>}
+                        </div>}
+                        <CorporatePickupDetails key={`${dashboard.receiving.id}:${dashboard.receiving.pickupSecret?.version ?? 0}:${dashboard.receiving.canViewPickupSecret}`} assignmentId={dashboard.receiving.id} available={dashboard.receiving.canViewPickupSecret} version={dashboard.receiving.pickupSecret?.version} reason={dashboard.receiving.pickupAccessReason}/>
+                        {dashboard.receiving.canConfirmReceived && <button type="button" className="btn btn-cranberry" onClick={()=>handleAssignmentAction(dashboard.receiving!.id,{action:'received',thankYouNote:'Огромное спасибо за новогоднее чудо!'})}><CheckCircle2 size={17}/>Подарок получен!</button>}
+                      </> : dashboard.receiving.canViewPickupSecret ? (
                         <div style={{ display: 'grid', gap: 12 }}>
                           {pickupReveal ? (
                             <div
@@ -1168,7 +1178,6 @@ function AccountContent() {
                 </div>
               </div>
             )}
-            {dashboard.game.type === 'CORPORATE' && dashboard.giving && dashboard.receiving && dashboard.giving.pair.id === dashboard.receiving.pair.id && <p className="corporate-pair-caption"><ArrowLeftRight size={15} aria-hidden="true" />Вы обмениваетесь подарками друг с другом.</p>}
           </div>
         )}
 

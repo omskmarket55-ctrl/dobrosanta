@@ -6,6 +6,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { AlertCircle, Upload, RefreshCw } from 'lucide-react';
 import { MAX_PICKUP_QR_BYTES, PICKUP_QR_WARNING, pickupQrTiming } from '@/lib/pickup-time';
 import { formatMskDate } from '@/lib/format';
+import type { PickupAccessReason } from '@/lib/pickup-access';
 
 const fetch = monitoredFetch('/account');
 
@@ -30,7 +31,7 @@ function useServerClock(serverTime?: string) {
   return new Date(now + offset);
 }
 
-export function PickupDetailsForm({ assignmentId, onSaved }: { assignmentId: string; onSaved: (message: string) => void }) {
+export function PickupDetailsForm({ assignmentId, onSaved, corporate = false }: { assignmentId: string; onSaved: (message: string) => void; corporate?: boolean }) {
   const [saved, setSaved] = useState<PickupViewData | null>(null);
   const [code, setCode] = useState('');
   const [qr, setQr] = useState<string | null | undefined>(undefined);
@@ -93,7 +94,7 @@ export function PickupDetailsForm({ assignmentId, onSaved }: { assignmentId: str
 
   return <form className="card-frost pickup-details" onSubmit={save} aria-busy={loading || busy || reading}>
     <h4>Данные для получения заказа</h4>
-    <p className="pickup-hint">QR-код и код получения необязательны. Их можно добавить сейчас или обновить позже. Получатель увидит их после взаимной проверки доставок.</p>
+    <p className="pickup-hint">QR-код и код получения необязательны. Их можно добавить сейчас или обновить позже. {corporate ? 'Получатель увидит их сразу после сохранения в своём кабинете.' : 'Получатель увидит их после взаимной проверки доставок.'}</p>
     {loading ? <p>Загружаем данные…</p> : <>
       <div className="field"><label htmlFor={`${id}-code`}>Код для получения (необязательно)</label><input id={`${id}-code`} className="input" maxLength={200} value={code} onChange={e => setCode(e.target.value)} disabled={busy || !saved} autoComplete="off" placeholder="Например, 123 456" /></div>
       <input ref={inputRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={e => { void selectFile(e.target.files?.[0]); e.target.value = ''; }} />
@@ -108,6 +109,33 @@ export function PickupDetailsForm({ assignmentId, onSaved }: { assignmentId: str
     </>}
     {error && <div className="alert alert-error" role="alert">{error}</div>}
   </form>;
+}
+
+interface CorporatePickupData extends PickupViewData {
+  instructions: string | null; storageUntil: string | null; storageExpired: boolean;
+}
+export function CorporatePickupDetails({ assignmentId, available, version, reason }: { assignmentId: string; available: boolean; version?: number; reason?: PickupAccessReason }) {
+  const [data,setData] = useState<CorporatePickupData|null>(null);
+  const [error,setError] = useState<string|null>(null),[busy,setBusy] = useState(false);
+  const sequence = useRef(0);
+  const load = React.useCallback(async(signal?:AbortSignal)=>{
+    const n=++sequence.current;setBusy(true);setError(null);setData(null);
+    try {const r=await fetch(`/api/assignments/${assignmentId}/pickup`,{signal,cache:'no-store'});const j=await responseJson(r,'/account');if(signal?.aborted||n!==sequence.current)return;if(!r.ok)throw new Error(friendlyRequestError(j,'Не удалось получить данные выдачи'));setData(j);}
+    catch(e){if(!signal?.aborted&&n===sequence.current)setError(e instanceof Error?e.message:'Не удалось получить данные выдачи');}
+    finally{if(!signal?.aborted&&n===sequence.current)setBusy(false);}
+  },[assignmentId]);
+  useEffect(()=>{setData(null);setError(null);if(!available)return;const c=new AbortController();void load(c.signal);return()=>c.abort();},[available,version,load]);
+  return <div className="card-frost corporate-pickup-details"><h4>Данные для получения подарка</h4>
+    {!available&&<p className="pickup-hint">{reason==='held'?'По обмену есть обращение. Просмотр кодов временно приостановлен до его решения.':reason==='revoked'?'Даритель отозвал прежние данные. Уточните у него актуальный код или QR.':reason==='cancelled'?'Это назначение больше не активно.':'Даритель ещё не добавил код или QR-код. Когда данные появятся, они будут доступны здесь без ожидания второй доставки. Для обмена в офисе код может не требоваться.'}</p>}
+    {available&&busy&&<p className="pickup-hint" role="status">Загружаем данные получения…</p>}
+    {available&&data&&<>
+      {data.instructions&&<p className="corporate-pickup-instructions">{data.instructions}</p>}
+      {data.storageUntil&&<p className="pickup-hint">Хранение до: <strong>{formatMskDate(data.storageUntil)}</strong></p>}
+      {data.storageExpired&&<p className="alert alert-warning">Указанный срок хранения истёк. Уточните у дарителя, можно ли ещё получить подарок.</p>}
+      <PickupDetailsView details={data} onRefresh={()=>void load()}/>
+    </>}
+    {available&&error&&<><p className="alert alert-error" role="alert">{error}</p><button className="btn btn-secondary btn-sm" disabled={busy} onClick={()=>void load()}>Повторить загрузку</button></>}
+  </div>;
 }
 
 export function PickupDetailsView({ details, onRefresh }: { details: PickupViewData; onRefresh: () => void }) {

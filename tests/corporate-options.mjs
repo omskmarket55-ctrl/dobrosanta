@@ -69,12 +69,12 @@ for(const pair of orgExchange.pairs){assert.equal(pair.assignments.length,2);ass
 const gifts=orgExchange.pairs.flatMap(p=>p.assignments),firstGift=gifts.find(g=>g.giver.id===people[0].userId),secondGift=gifts.find(g=>g.giver.id===people[1].userId),adminGift=gifts.find(g=>g.giver.id===people[3].userId);
 for(const p of people){
   const d=(await p.client.req(`/api/games/${game.id}/dashboard`)).data;
-  const receiving=gifts.find(g=>g.recipient.id===p.userId),giving=gifts.find(g=>g.giver.id===p.userId);
-  const giver=people.find(person=>person.userId===receiving.giver.id),recipient=people.find(person=>person.userId===giving.recipient.id);
+  const giving=gifts.find(g=>g.giver.id===p.userId);
+  const recipient=people.find(person=>person.userId===giving.recipient.id);
   assert.equal(d.giving.status,'ASSIGNED');assert.equal(d.receiving.status,'ASSIGNED');
   assert.deepEqual(d.giving.recipient,{firstName:recipient.firstName,lastName:recipient.lastName});
-  assert.deepEqual(d.receiving.giver,{firstName:giver.firstName,lastName:giver.lastName});
-  assert.equal(d.receiving.canViewPickupSecret,false,'Knowing a corporate partner does not release pickup secrets');
+  assert.ok(!Object.hasOwn(d.receiving,'giver'));assert.ok(!Object.hasOwn(d.receiving,'giverId'));
+  assert.equal(d.receiving.canViewPickupSecret,false,'No pickup data has been added yet');
 }
 assert.equal((await admin.req(exchangeApi)).data.access.canEdit,false);
 assert.equal((await admin.req(exchangeApi+'?adminMode=edit')).data.access.canEdit,true);
@@ -103,12 +103,14 @@ for(const p of people){
     const hour=new Date(saved.data.serverTime).getUTCHours();assert.equal(Boolean(saved.data.warning),(hour+3)%24>=16);
     const edited=await p.client.req(detailApi,{pickupCode:'WB-NEW-CODE'});assert.equal(edited.data.pickupQr,qr);assert.equal(edited.data.qrExpiresAt,saved.data.qrExpiresAt);
     const dash=(await p.client.req(`/api/games/${game.id}/dashboard`)).data;assert.ok(!JSON.stringify(dash).includes(qr));assert.ok(!JSON.stringify(dash).includes('WB-NEW-CODE'));
+    const recipient=people.find(person=>person.userId===gifts.find(g=>g.id===p.assignment).recipient.id);
+    const early=(await recipient.client.req(`/api/assignments/${p.assignment}/pickup`));assert.equal(early.status,200);assert.equal(early.data.pickupCode,'WB-NEW-CODE');assert.equal(early.data.pickupQr,qr);assert.equal(early.data.storageUntil,null);
   }
   assert.equal((await p.client.req(`/api/assignments/${p.assignment}/action`,{action:'shipped',provider:'WILDBERRIES',maskedOrderRef:'WB-TEST-ORDER'})).status,200,'Shipping needs no prepayment field');
   assert.equal((await p.client.req(`/api/assignments/${p.assignment}/action`,{action:'arrived',storageUntil:new Date(Date.now()+3*86400000).toISOString(),evidenceNote:'Тестовое прибытие WB'})).status,200,'Arrival needs neither QR nor text code');
   if(p===people[0]){const own=(await p.client.req(detailApi)).data;assert.equal(own.pickupQr,qr);assert.equal(own.pickupCode,'WB-NEW-CODE');}
 }
-for(const p of people){assert.equal((await p.client.req(`/api/assignments/${p.receiving}/pickup`)).status,403);}
+for(const p of people){assert.equal((await p.client.req(`/api/assignments/${p.receiving}/pickup`)).status,200,'Corporate pickup does not wait for either evidence approval');}
 const evidences=(await admin.req('/api/admin/overview')).data.pendingEvidences.filter(e=>people.some(p=>p.assignment===e.assignment.id));
 for(const e of evidences)assert.equal((await admin.req('/api/admin/moderation',{action:'verify_evidence',evidenceId:e.id,decision:'APPROVED'})).status,200);
 for(const p of people){const d=(await p.client.req(`/api/games/${game.id}/dashboard`)).data;assert.equal(d.receiving.canViewPickupSecret,true);assert.equal((await p.client.req(`/api/assignments/${p.receiving}/pickup`)).status,200);}
@@ -135,7 +137,7 @@ assert.equal((await giver.client.req(detailApi,{pickupQr:qr})).status,409);
 assert.equal((await owner.req(exchangeApi,{assignmentId:giver.assignment})).status,409,'No reminders while a pair is held');
 
 if(process.env.PICKUP_E2E_ACCESS_FILE) await writeFile(process.env.PICKUP_E2E_ACCESS_FILE,JSON.stringify({gameId:game.id,ownerCookies:[...owner.cookies],adminCookies:[...admin.cookies],allPeople:people.map(p=>({userId:p.userId,login:p.login,assignment:p.assignment,receiving:p.receiving,pairId:p.pairId,cookies:[...p.client.cookies]})),people:people.filter(p=>p.pairId!==giver.pairId).map(p=>({assignment:p.assignment,receiving:p.receiving,cookies:[...p.client.cookies]}))}),{mode:0o600});
-console.log('PASS pickup: optional fields, shipping without prepayment, encrypted QR/code, arrival preservation, IDOR and release gates, updates after release, removal, notifications and hold protection');
+console.log('PASS pickup: optional fields, immediate corporate QR/code before arrival or approval, shipping without prepayment, arrival preservation, IDOR, updates, removal, notifications and hold protection');
 console.log('PASS corporate: contact-free invite signup, login/reset with session revocation, budgets/providers, removal/resubmission, deadlines, 4-person draw and WB shipment/arrival/verified pickup release');
 
 console.log('PASS organizer: real reciprocal pairs, addresses and orders, code-free DTO, owner/staff access and tenant isolation, read-only admin mode, correct reminder recipient, atomic deduplication and hold protection');

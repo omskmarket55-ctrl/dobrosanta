@@ -27,7 +27,7 @@ export function participantNextStep(d: ParticipantDashboard, contactsVerified: b
   if (g && !received(g) && (expiredQr(g, now) || g.pickupSummary?.revoked)) return { title: 'Обновите данные получения для вашего получателя', text: 'QR-код истёк или данные выдачи отозваны. Добавьте актуальный QR в блоке «Я дарю», если он нужен для получения заказа.', action: 'pickup', button: 'Обновить QR-код', tone: 'warning' };
   const storage = r?.pickupSummary?.storageUntil ?? r?.giftOrder?.storageUntil;
   if (r && !received(r) && storage && new Date(storage) <= now) return { title: 'Срок получения подарка истёк', text: 'Не отправляйтесь в ПВЗ по старым данным. Уточните возможность получения у организатора или в поддержке.', action: 'support', button: 'Связаться с поддержкой', tone: 'warning' };
-  if (r?.canViewPickupSecret && !received(r)) {
+  if (r?.canViewPickupSecret && !received(r) && (game.type !== 'CORPORATE' || ['ARRIVED','READY_VERIFIED','RELEASED'].includes(r.status))) {
     if (expiredQr(r, now) || r.pickupSummary?.revoked) return { title: r.pickupSummary?.hasCode && !r.pickupSummary.revoked ? 'Проверьте код получения подарка' : 'Понадобится актуальный QR-код', text: r.pickupSummary?.hasCode && !r.pickupSummary.revoked ? 'QR-код истёк, но текстовый код добавлен. Посмотрите данные получения и уточните их актуальность, если ПВЗ не принимает код.' : 'QR-код истёк. Попросите организатора помочь с обновлением данных и проверьте их перед поездкой в ПВЗ.', action: 'receiving', button: 'Проверить данные получения', tone: 'warning' };
     return { title: 'Ваш подарок готов к получению', text: 'Откройте данные выдачи в блоке «Мне дарят». После получения нажмите «Подарок получен».', action: 'receiving', button: 'Показать данные получения', deadline: storage ?? undefined, tone: 'success' };
   }
@@ -35,8 +35,11 @@ export function participantNextStep(d: ParticipantDashboard, contactsVerified: b
   if (g?.status === 'SHIPPED') return { title: 'Проверьте, прибыл ли подарок', text: 'После прибытия подтвердите готовность к получению и укажите срок хранения. QR-код и текстовый код можно добавить отдельно.', action: 'giving', button: 'Проверить доставку', tone: 'info' };
   const latestProof = g?.evidences?.filter(e => e.stage === 'ARRIVAL_PROOF').sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
   if (latestProof?.verification === 'REJECTED') return { title: 'Уточните подтверждение прибытия', text: 'При проверке доставки возникли замечания. Обратитесь в поддержку, чтобы согласовать исправление.', action: 'support', button: 'Открыть поддержку', tone: 'warning' };
-  if (g && ['ARRIVED', 'READY_VERIFIED'].includes(g.status)) return { title: g.status === 'ARRIVED' ? 'Доставка ожидает проверки' : 'Ваш подарок проверен — ждём вторую сторону', text: 'Данные получения откроются одновременно после проверки обеих доставок. Повторно отмечать отправку не нужно.', action: 'giving', button: 'Посмотреть состояние подарка', tone: 'info' };
+  if (g && ['ARRIVED', 'READY_VERIFIED'].includes(g.status)) return game.type === 'CORPORATE'
+    ? { title: 'Подарок прибыл — ждём получения', text: 'Получатель уже может посмотреть добавленные данные выдачи в своём кабинете. Повторно отмечать отправку не нужно.', action: 'giving', button: 'Посмотреть состояние подарка', tone: 'info' }
+    : { title: g.status === 'ARRIVED' ? 'Доставка ожидает проверки' : 'Ваш подарок проверен — ждём вторую сторону', text: 'Данные получения откроются одновременно после проверки обеих доставок. Повторно отмечать отправку не нужно.', action: 'giving', button: 'Посмотреть состояние подарка', tone: 'info' };
   if (received(r)) return { title: 'Вы получили подарок', text: 'Спасибо за подтверждение! Теперь ждём, когда ваш получатель заберёт свой подарок.', action: 'giving', button: 'Посмотреть свой подарок получателю', tone: 'success' };
+  if (game.type === 'CORPORATE' && r?.canViewPickupSecret && !received(r)) return { title: 'Данные получения уже доступны', text: 'Откройте блок «Мне дарят», чтобы посмотреть добавленные код, QR и инструкции. Если подарок ещё в пути, дождитесь его прибытия.', action: 'receiving', button: 'Посмотреть данные получения', tone: 'info' };
   if (g) return { title: 'Ждём получения подарков', text: 'Следите за состоянием обмена в блоках «Я дарю» и «Мне дарят».', action: 'giving', button: 'Посмотреть обмен', tone: 'info' };
   if (myWish?.status === 'WAITLISTED') return { title: 'Вы в листе ожидания', text: 'В вашем бюджете пока не сформирована взаимная пара. Следите за уведомлениями или уточните ситуацию у организатора.', action: 'support', button: 'Связаться с поддержкой', tone: 'info' };
   if (myWish?.status === 'PENDING_REVIEW') return { title: 'Желание отправлено на проверку', text: 'После проверки станет доступен допуск к жеребьёвке. Повторно подавать желание не нужно.', action: 'wish', button: 'Посмотреть желание', tone: 'info' };
@@ -50,7 +53,7 @@ export const EXCHANGE_STAGES = ['Регистрация', 'Желание', 'Н�
 export function participantProgress(d: ParticipantDashboard, contactsVerified = true) {
   if (d.game.type !== 'CORPORATE' && !contactsVerified && !d.giving) return { step: 1, complete: false };
   if (received(d.giving) && received(d.receiving)) return { step: 5, complete: true };
-  if (d.receiving?.canViewPickupSecret || received(d.receiving)) return { step: 5, complete: false };
+  if (received(d.receiving) || (d.receiving?.canViewPickupSecret && (d.game.type !== 'CORPORATE' || ['ARRIVED','READY_VERIFIED','RELEASED'].includes(d.receiving.status)))) return { step: 5, complete: false };
   if (d.giving && ['ACCEPTED', 'ORDERED', 'SHIPPED', 'ARRIVED', 'READY_VERIFIED', 'RELEASED', 'RECEIVED', 'COMPLETED'].includes(d.giving.status)) return { step: 4, complete: false };
   if (d.giving || d.receiving) return { step: 3, complete: false };
   if (d.myWish && !['DRAFT', 'CANCELLED', 'PENDING_REVIEW'].includes(d.myWish.status)) return { step: 3, complete: false };

@@ -47,4 +47,14 @@ describe('participant next action', () => {
     const done = { ...partial, giving: { ...assignment, status: 'COMPLETED' } };
     expect(participantProgress(done)).toEqual({ step: 5, complete: true }); expect(participantNextStep(done, true, now).action).toBeNull();
   });
+  it('does not equate an early corporate pickup upload with gift arrival', () => {
+    const d = { ...dashboard, giving: { ...assignment, status: 'RELEASED' }, receiving: { ...assignment, status: 'ACCEPTED', canViewPickupSecret: true } };
+    expect(participantProgress(d).step).toBe(4);
+    expect(participantNextStep(d, true, now).title).toBe('Данные получения уже доступны');
+  });
+  it('removes mutual-verification instructions only from corporate delivery guidance', () => {
+    const d = { ...dashboard, giving: { ...assignment, status: 'ARRIVED' } };
+    expect(participantNextStep(d, true, now).text).toContain('уже может посмотреть');
+    expect(participantNextStep({ ...d, game: { ...game, type: 'PUBLIC' } }, true, now).text).toContain('после проверки обеих доставок');
+  });
 });

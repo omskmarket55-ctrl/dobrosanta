@@ -14,9 +14,13 @@ export async function GET(_req: NextRequest, context: Context) {
   try {
     const user = await requireUser();
     const { id } = await context.params;
-    const assignment = await prisma.assignment.findUnique({ where: { id }, include: { pickupSecret: true } });
+    const assignment = await prisma.assignment.findUnique({ where: { id }, include: { pickupSecret: true, game: { select: { type: true } } } });
     if (!assignment) throw new AuthError('Назначение не найдено', 404);
     if (assignment.giverId !== user.id) throw new AuthError('Просматривать свои данные выдачи может только даритель', 403);
+    if (assignment.game.type === 'CORPORATE') {
+      const membership = await prisma.gameMembership.findUnique({ where: { gameId_userId: { gameId: assignment.gameId, userId: user.id } }, select: { status: true } });
+      if (!membership || membership.status === 'REMOVED') throw new AuthError('Нет доступа к этой корпоративной игре', 403);
+    }
     const now = new Date();
     return NextResponse.json({ ...visiblePickupDetails(decodePickupDetails(assignment.pickupSecret), now), serverTime: now.toISOString() }, { headers });
   } catch (error) { return handleError(error); }
@@ -26,9 +30,13 @@ export async function POST(req: NextRequest, context: Context) {
   try {
     const user = await requireUser();
     const { id } = await context.params;
-    const assignment = await prisma.assignment.findUnique({ where: { id }, select: { giverId: true, pairId: true } });
+    const assignment = await prisma.assignment.findUnique({ where: { id }, select: { giverId: true, pairId: true, gameId: true, game: { select: { type: true } } } });
     if (!assignment) throw new AuthError('Назначение не найдено', 404);
     if (assignment.giverId !== user.id) throw new AuthError('Изменять данные выдачи может только даритель', 403);
+    if (assignment.game.type === 'CORPORATE') {
+      const membership = await prisma.gameMembership.findUnique({ where: { gameId_userId: { gameId: assignment.gameId, userId: user.id } }, select: { status: true } });
+      if (!membership || membership.status === 'REMOVED') throw new AuthError('Нет доступа к этой корпоративной игре', 403);
+    }
     const update = await readPickupUpdate(req);
     const result = await prisma.$transaction(async tx => {
       // Serialize updates and hold/cancellation changes on this pair.
@@ -50,8 +58,8 @@ export async function POST(req: NextRequest, context: Context) {
       await tx.auditLog.create({ data: { actorId: user.id, action: 'PICKUP_DETAILS_UPDATED', entity: 'Assignment', entityId: id, metadata: { qrUpdated: update.pickupQr !== undefined, codeUpdated: update.pickupCode !== undefined } } });
       await tx.notification.create({ data: {
         userId: current.recipientId, type: 'PICKUP_DETAILS_UPDATED', title: 'Данные получения подарка обновлены',
-        body: `${qrUploaded ? 'QR-код обычно действует до 00:00 МСК ближайшей ночи. ' : ''}${current.status === 'RELEASED' && current.pair.status === 'RELEASED' ? 'Проверьте актуальные данные в личном кабинете.' : 'Данные откроются в личном кабинете после взаимной проверки доставок.'}`,
-        link: '/account',
+        body: `${qrUploaded ? 'QR-код обычно действует до 00:00 МСК ближайшей ночи. ' : ''}${assignment.game.type === 'CORPORATE' || (current.status === 'RELEASED' && current.pair.status === 'RELEASED') ? 'Актуальные данные уже доступны в вашем личном кабинете.' : 'Данные откроются в личном кабинете после взаимной проверки доставок.'}`,
+        link: `/account?gameId=${assignment.gameId}`,
       } });
       return { ...visiblePickupDetails(details, now), serverTime: now.toISOString(), warning, message: 'Данные получения сохранены. Получателю отправлено уведомление в личный кабинет.' };
     });
